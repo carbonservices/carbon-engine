@@ -10,13 +10,10 @@
 
 <p align="center">
   <a href="https://github.com/carbonservices/carbon-engine/releases/latest"><img src="https://img.shields.io/github/v/release/carbonservices/carbon-engine?label=Release" alt="Latest Release"/></a>
-  <a href="https://github.com/carbonservices/carbon-engine"><img src="https://img.shields.io/badge/Language-C%2B%2B20-blue.svg" alt="C++20"/></a>
+  <a href="https://youtu.be/DcoYDrb0bxg"><img src="https://img.shields.io/badge/YouTube-Demo-FF0000.svg?logo=youtube&logoColor=white" alt="YouTube Demo"/></a>
   <a href="https://www.qt.io/"><img src="https://img.shields.io/badge/GUI-Qt%206.10%20(Quick%20%2F%20QML)-41cd52.svg" alt="Qt 6.10"/></a>
   <a href="https://github.com/ggerganov/llama.cpp"><img src="https://img.shields.io/badge/Inference-llama.cpp%20(CUDA%20%2F%20CPU)-orange.svg" alt="llama.cpp"/></a>
   <a href="https://github.com/facebookresearch/faiss"><img src="https://img.shields.io/badge/Vector%20Search-FAISS-blueviolet.svg" alt="FAISS"/></a>
-  <a href="https://sqlite.org/"><img src="https://img.shields.io/badge/Storage-SQLite%20WAL-003B57.svg" alt="SQLite WAL"/></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPLv3"/></a>
-  <a href="#contributing"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"/></a>
 </p>
 
 ## Downloads
@@ -31,14 +28,10 @@ Pre-built installers for **Windows** and **Linux** are published on [**GitHub Re
 
 > See [INSTALLATION.md](INSTALLATION.md) for post-install file paths and system service instructions.
 
-## Demo
-
 <p align="center">
-  <a href="https://youtu.be/DcoYDrb0bxg">
-    <img src="https://img.youtube.com/vi/DcoYDrb0bxg/maxresdefault.jpg" width="940" alt="Watch the Carbon Engine Demo on YouTube"/>
-  </a>
+  <img src="docs/carbon-engine.gif" width="940" alt="Carbon Engine Desktop Client Workspace Demo"/>
   <br/>
-  <em>Carbon Engine Desktop Workspace Demo — <a href="https://youtu.be/DcoYDrb0bxg">Watch on YouTube</a></em>
+  <em>Carbon Engine Desktop Workspace: Real-time local extraction tracking, statutory gap cataloging, and live GPU/CPU telemetry.</em>
 </p>
 
 ## Overview
