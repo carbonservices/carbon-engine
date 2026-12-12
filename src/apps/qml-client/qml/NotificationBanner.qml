@@ -6,10 +6,9 @@ import CarbonEngineClient
 Rectangle {
     id: root
 
-    property var client: (typeof appWindow !== "undefined" && appWindow.gitHubClient) ? appWindow.gitHubClient : (typeof backendGitHubClient !== "undefined" ? backendGitHubClient : null)
+    property var client: (typeof appWindow !== "undefined" && appWindow.feedbackClient) ? appWindow.feedbackClient : (typeof backendFeedbackClient !== "undefined" ? backendFeedbackClient : null)
 
     signal openFeedbackRequested()
-    signal openBugReportRequested()
 
     readonly property bool isUpdateMode: client ? client.shouldPromptUpdate : false
     readonly property bool isFeedbackMode: client ? (client.shouldPromptFeedback && !isUpdateMode) : false
@@ -26,39 +25,25 @@ Rectangle {
     radius: 6
     clip: true
 
-    color: isUpdateMode
-        ? (Theme.isDarkMode ? "#13233a" : "#ebf5ff")
-        : (Theme.isDarkMode ? "#2b220d" : "#fef9c3")
-
-    border.color: isUpdateMode
-        ? (Theme.isDarkMode ? "#2563eb" : "#3b82f6")
-        : (Theme.isDarkMode ? "#ca8a04" : "#eab308")
+    color: Theme.bgCard
+    border.color: isUpdateMode ? Theme.brandAccent : Theme.borderDialog
     border.width: 1
 
     ColumnLayout {
         id: contentColumn
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: 12
         spacing: 8
 
         RowLayout {
             Layout.fillWidth: true
             spacing: 12
 
-            // Badge Icon
             Rectangle {
-                width: 34
-                height: 34
-                radius: 17
-                color: root.isUpdateMode
-                    ? (Theme.isDarkMode ? "#1e3a8a" : "#dbeafe")
-                    : (Theme.isDarkMode ? "#451a03" : "#fef08a")
-
-                Text {
-                    anchors.centerIn: parent
-                    text: root.isUpdateMode ? "🚀" : "⭐"
-                    font.pixelSize: 16
-                }
+                width: 4
+                Layout.preferredHeight: 32
+                radius: 2
+                color: Theme.brandAccent
             }
 
             // Message Texts
@@ -68,8 +53,8 @@ Rectangle {
 
                 Label {
                     text: root.isUpdateMode
-                        ? ("New Release Available: Carbon ESG v" + (root.client ? root.client.latestVersion : ""))
-                        : "How are you finding Carbon ESG?"
+                        ? ("Update Available: Carbon ESG v" + (root.client ? root.client.latestVersion : ""))
+                        : "Share Feedback"
                     font.bold: true
                     font.pixelSize: 13
                     color: Theme.textBright
@@ -77,8 +62,8 @@ Rectangle {
 
                 Label {
                     text: root.isUpdateMode
-                        ? ("A new version is available for download with performance enhancements and bug fixes.")
-                        : "Your feedback helps shape future releases. Would you like to share a rating or report feedback?"
+                        ? "A new release is available with stability and performance updates."
+                        : "Send comments or report an issue."
                     font.pixelSize: 11
                     color: Theme.textMain
                     wrapMode: Text.WordWrap
@@ -94,9 +79,10 @@ Rectangle {
                 // Update Actions
                 Button {
                     visible: root.isUpdateMode
-                    text: "⬇️ Install Update"
+                    text: "Install Update"
                     highlighted: true
                     Layout.preferredHeight: 28
+                    Layout.preferredWidth: 104
                     background: Rectangle {
                         color: parent.down ? Theme.brandAccentPressed : (parent.hovered ? Theme.brandAccentHover : Theme.brandAccent)
                         radius: 4
@@ -157,16 +143,17 @@ Rectangle {
                 // Feedback Actions
                 Button {
                     visible: root.isFeedbackMode
-                    text: "⭐ Rate & Review"
+                    text: "Submit Feedback"
                     highlighted: true
                     Layout.preferredHeight: 28
+                    Layout.preferredWidth: 118
                     background: Rectangle {
-                        color: parent.down ? "#b45309" : (parent.hovered ? "#d97706" : "#eab308")
+                        color: parent.down ? Theme.brandAccentPressed : (parent.hovered ? Theme.brandAccentHover : Theme.brandAccent)
                         radius: 4
                     }
                     contentItem: Text {
                         text: parent.text
-                        color: "#000000"
+                        color: "#ffffff"
                         font.pixelSize: 11
                         font.bold: true
                         horizontalAlignment: Text.AlignHCenter
@@ -177,9 +164,10 @@ Rectangle {
 
                 Button {
                     visible: root.isFeedbackMode
-                    text: "Remind Me Later"
+                    text: "Later"
                     flat: true
                     Layout.preferredHeight: 28
+                    Layout.preferredWidth: 64
                     background: Rectangle {
                         color: parent.hovered ? Theme.bgHover : "transparent"
                         border.color: Theme.borderSubtle
@@ -200,9 +188,10 @@ Rectangle {
 
                 Button {
                     visible: root.isFeedbackMode
-                    text: "Don't Ask Again"
+                    text: "Dismiss"
                     flat: true
                     Layout.preferredHeight: 28
+                    Layout.preferredWidth: 64
                     contentItem: Text {
                         text: parent.text
                         color: Theme.textMuted

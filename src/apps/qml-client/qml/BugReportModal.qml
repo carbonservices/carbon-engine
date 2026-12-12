@@ -8,70 +8,78 @@ Popup {
     modal: true
     focus: true
     anchors.centerIn: parent
-    width: Math.min(680, parent.width - 40)
-    height: Math.min(640, parent.height - 40)
+    width: Math.min(620, parent.width - 40)
+    height: Math.min(640, parent.height - 32)
+    padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    property var client: (typeof appWindow !== "undefined" && appWindow.gitHubClient) ? appWindow.gitHubClient : (typeof backendGitHubClient !== "undefined" ? backendGitHubClient : null)
+    property var client: (typeof appWindow !== "undefined" && appWindow.feedbackClient)
+        ? appWindow.feedbackClient
+        : (typeof backendFeedbackClient !== "undefined" ? backendFeedbackClient : null)
+
+    readonly property color fieldBg: Theme.isDarkMode ? "#26282b" : "#ffffff"
+    readonly property color fieldPlaceholder: Theme.isDarkMode ? "#9ca3af" : "#6e7781"
+    readonly property bool emailValid: emailInput.text.trim() === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.text.trim())
+
+    function refreshDiagnosticsPreview() {
+        if (previewBox.visible && root.client) {
+            root.client.fetchDiagnosticPreview(logsCheck.checked, sysInfoCheck.checked, modelInfoCheck.checked)
+        }
+    }
 
     background: Rectangle {
-        color: Theme.bgMain
+        color: Theme.bgCard
         radius: 8
-        border.color: Theme.borderCol
+        border.color: Theme.borderDialog
         border.width: 1
 
         Rectangle {
             z: -1
             anchors.fill: parent
             anchors.margins: -4
-            radius: 12
+            radius: 11
             color: "#000000"
-            opacity: 0.3
+            opacity: Theme.isDarkMode ? 0.45 : 0.16
         }
     }
 
     contentItem: ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 18
+        anchors.margins: 20
         spacing: 12
 
         // Header
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: 10
 
-            Text {
-                text: "🐞"
-                font.pixelSize: 20
+            Rectangle {
+                width: 3
+                height: 18
+                radius: 1.5
+                color: Theme.brandAccent
             }
 
-            ColumnLayout {
-                spacing: 2
-                Label {
-                    text: "Submit Bug / Issue Report"
-                    font.bold: true
-                    font.pixelSize: 15
-                    color: Theme.textBright
-                }
-                Label {
-                    text: "Files an issue to GitHub with system specs, model status, and logs."
-                    font.pixelSize: 11
-                    color: Theme.textMuted
-                }
+            Label {
+                text: "Submit Issue Report"
+                font.bold: true
+                font.pixelSize: 15
+                color: Theme.textBright
             }
 
             Item { Layout.fillWidth: true }
 
-            // Close button
             Rectangle {
-                width: 24; height: 24; radius: 3
+                width: 26
+                height: 26
+                radius: 4
                 color: closeMouse.containsMouse ? Theme.bgHover : "transparent"
 
                 Text {
                     anchors.centerIn: parent
                     text: "✕"
                     font.pixelSize: 12
-                    color: closeMouse.containsMouse ? Theme.textBright : Theme.textMuted
+                    color: closeMouse.containsMouse ? Theme.textBright : Theme.textMain
                 }
 
                 MouseArea {
@@ -88,89 +96,146 @@ Popup {
 
         // Scrollable Form Area
         ScrollView {
+            id: formScroll
             Layout.fillWidth: true
             Layout.fillHeight: true
+            contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             clip: true
 
             ColumnLayout {
-                width: parent.width - 16
-                spacing: 12
+                width: formScroll.availableWidth - (formScroll.ScrollBar.vertical.visible ? 12 : 0)
+                spacing: 11
 
-                // Issue Title
-                ColumnLayout {
+                // Issue Title + Severity
+                RowLayout {
                     Layout.fillWidth: true
-                    spacing: 4
+                    spacing: 12
 
-                    Label {
-                        text: "Issue Title *"
-                        font.pixelSize: 11
-                        font.bold: true
-                        color: Theme.textMain
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 5
+
+                        Label {
+                            text: "Subject *"
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            color: Theme.textMain
+                        }
+
+                        TextField {
+                            id: titleInput
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+                            font.pixelSize: 12
+                            color: Theme.textBright
+                            placeholderText: "Brief summary of the issue"
+                            placeholderTextColor: root.fieldPlaceholder
+                            selectionColor: Theme.brandAccent
+                            selectedTextColor: "#ffffff"
+                            leftPadding: 10
+                            rightPadding: 10
+                            background: Rectangle {
+                                color: root.fieldBg
+                                border.color: titleInput.activeFocus ? Theme.brandAccent : Theme.borderSubtle
+                                border.width: 1
+                                radius: 4
+                            }
+                        }
                     }
 
-                    TextField {
-                        id: titleInput
-                        Layout.fillWidth: true
-                        placeholderText: "e.g. Model inference timeout on large PDF document"
-                        color: Theme.textBright
-                        background: Rectangle {
-                            color: Theme.bgInput
-                            border.color: titleInput.activeFocus ? Theme.brandAccent : Theme.borderSubtle
-                            border.width: 1
-                            radius: 4
+                    ColumnLayout {
+                        Layout.preferredWidth: 132
+                        spacing: 5
+
+                        Label {
+                            text: "Severity"
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            color: Theme.textMain
+                        }
+
+                        StyledComboBox {
+                            id: severityCombo
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+                            model: ["Low", "Normal", "High", "Critical"]
+                            currentIndex: 1
                         }
                     }
                 }
 
-                // Severity Selection
-                RowLayout {
+                // Contact Email
+                ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 10
+                    spacing: 5
 
-                    Label {
-                        text: "Severity:"
-                        font.pixelSize: 11
-                        font.bold: true
-                        color: Theme.textMain
+                    RowLayout {
+                        spacing: 6
+                        Label {
+                            text: "Email (Optional)"
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            color: Theme.textMain
+                        }
+                        Label {
+                            visible: !root.emailValid
+                            text: "Enter a valid email address"
+                            font.pixelSize: 11
+                            color: Theme.dangerColor
+                        }
                     }
 
-                    ComboBox {
-                        id: severityCombo
-                        Layout.preferredWidth: 160
-                        model: ["Low", "Normal", "High", "Critical"]
-                        currentIndex: 1
+                    TextField {
+                        id: emailInput
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 34
+                        font.pixelSize: 12
+                        color: Theme.textBright
+                        placeholderText: "name@company.com"
+                        placeholderTextColor: root.fieldPlaceholder
+                        inputMethodHints: Qt.ImhEmailCharactersOnly
+                        selectionColor: Theme.brandAccent
+                        selectedTextColor: "#ffffff"
+                        leftPadding: 10
+                        rightPadding: 10
                         background: Rectangle {
-                            color: Theme.bgInput
-                            border.color: Theme.borderSubtle
+                            color: root.fieldBg
+                            border.color: !root.emailValid
+                                ? Theme.dangerColor
+                                : (emailInput.activeFocus ? Theme.brandAccent : Theme.borderSubtle)
                             border.width: 1
                             radius: 4
                         }
                     }
-
-                    Item { Layout.fillWidth: true }
                 }
 
                 // Description
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 4
+                    spacing: 5
 
                     Label {
-                        text: "Bug Description *"
-                        font.pixelSize: 11
-                        font.bold: true
+                        text: "Description *"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
                         color: Theme.textMain
                     }
 
                     TextArea {
                         id: descInput
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 80
-                        placeholderText: "Please describe what happened, what you expected, and any error message displayed."
+                        Layout.preferredHeight: 76
+                        font.pixelSize: 12
                         wrapMode: Text.WordWrap
                         color: Theme.textBright
+                        placeholderText: "Describe what occurred and any error displayed"
+                        placeholderTextColor: root.fieldPlaceholder
+                        selectionColor: Theme.brandAccent
+                        selectedTextColor: "#ffffff"
+                        padding: 10
                         background: Rectangle {
-                            color: Theme.bgInput
+                            color: root.fieldBg
                             border.color: descInput.activeFocus ? Theme.brandAccent : Theme.borderSubtle
                             border.width: 1
                             radius: 4
@@ -181,24 +246,29 @@ Popup {
                 // Steps to Reproduce
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 4
+                    spacing: 5
 
                     Label {
                         text: "Steps to Reproduce (Optional)"
-                        font.pixelSize: 11
-                        font.bold: true
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
                         color: Theme.textMain
                     }
 
                     TextArea {
                         id: stepsInput
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 60
-                        placeholderText: "1. Upload PDF report\n2. Click Process Documents\n3. Wait for section extraction..."
+                        Layout.preferredHeight: 58
+                        font.pixelSize: 12
                         wrapMode: Text.WordWrap
                         color: Theme.textBright
+                        placeholderText: "1. Open workspace\n2. Run extraction"
+                        placeholderTextColor: root.fieldPlaceholder
+                        selectionColor: Theme.brandAccent
+                        selectedTextColor: "#ffffff"
+                        padding: 10
                         background: Rectangle {
-                            color: Theme.bgInput
+                            color: root.fieldBg
                             border.color: stepsInput.activeFocus ? Theme.brandAccent : Theme.borderSubtle
                             border.width: 1
                             radius: 4
@@ -206,10 +276,10 @@ Popup {
                     }
                 }
 
-                // Diagnostic Attachments Checkboxes
+                // Diagnostic Attachments
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: attachmentsCol.implicitHeight + 16
+                    Layout.preferredHeight: attachmentsCol.implicitHeight + 20
                     color: Theme.bgSubtle
                     border.color: Theme.borderSubtle
                     border.width: 1
@@ -218,170 +288,161 @@ Popup {
                     ColumnLayout {
                         id: attachmentsCol
                         anchors.fill: parent
-                        anchors.margins: 8
+                        anchors.margins: 10
                         spacing: 6
 
-                        Label {
-                            text: "Diagnostic Attachments"
-                            font.bold: true
-                            font.pixelSize: 11
-                            color: Theme.textBright
-                        }
-
-                        CheckBox {
-                            id: sysInfoCheck
-                            text: "Attach System & Hardware Info (OS, CPU cores, RAM, GPU, VRAM)"
-                            checked: true
-                        }
-
-                        CheckBox {
-                            id: modelInfoCheck
-                            text: "Attach AI Model & Runtime Status (Gemma 2B, BGE Embeddings, OCR)"
-                            checked: true
-                        }
-
-                        CheckBox {
-                            id: logsCheck
-                            text: "Attach Recent Application Logs (last 80 lines, secrets redacted)"
-                            checked: true
-                        }
-                    }
-                }
-
-                // Diagnostics Preview Toggle
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    Button {
-                        text: previewArea.visible ? "Hide Diagnostics Preview ▲" : "Preview Diagnostics Preview ▼"
-                        flat: true
-                        Layout.preferredHeight: 26
-                        onClicked: previewArea.visible = !previewArea.visible
-                    }
-
-                    Button {
-                        text: "📋 Copy Diagnostics"
-                        flat: true
-                        Layout.preferredHeight: 26
-                        onClicked: {
-                            if (root.client) {
-                                var preview = root.client.getDiagnosticPreview(logsCheck.checked, sysInfoCheck.checked || modelInfoCheck.checked)
-                                root.client.copyToClipboard(preview)
-                            }
-                        }
-                    }
-
-                    Item { Layout.fillWidth: true }
-                }
-
-                TextArea {
-                    id: previewArea
-                    visible: false
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 120
-                    readOnly: true
-                    text: (root.client && visible) ? root.client.getDiagnosticPreview(logsCheck.checked, sysInfoCheck.checked || modelInfoCheck.checked) : ""
-                    font.family: "Consolas, Courier New, monospace"
-                    font.pixelSize: 10
-                    wrapMode: Text.NoWrap
-                    background: Rectangle {
-                        color: Theme.isDarkMode ? "#141414" : "#f1f1f1"
-                        border.color: Theme.borderSubtle
-                        border.width: 1
-                        radius: 3
-                    }
-                }
-
-                // GitHub Token Field
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-
-                    RowLayout {
-                        spacing: 6
-                        Label {
-                            text: "GitHub Personal Access Token"
-                            font.pixelSize: 11
-                            font.bold: true
-                            color: Theme.textMain
-                        }
-                        Label {
-                            text: "(Optional — enables direct in-app submission)"
-                            font.pixelSize: 10
-                            color: Theme.textMuted
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-
-                        TextField {
-                            id: tokenInput
+                        RowLayout {
                             Layout.fillWidth: true
-                            echoMode: showTokenCheck.checked ? TextInput.Normal : TextInput.Password
-                            placeholderText: "ghp_xxxxxxxxxxxxxxxxxxxx (needs 'repo' or 'issues: write')"
-                            text: root.client ? root.client.githubToken : ""
-                            color: Theme.textBright
-                            background: Rectangle {
-                                color: Theme.bgInput
-                                border.color: tokenInput.activeFocus ? Theme.brandAccent : Theme.borderSubtle
-                                border.width: 1
-                                radius: 4
+                            spacing: 8
+
+                            Label {
+                                text: "Diagnostics"
+                                font.weight: Font.DemiBold
+                                font.pixelSize: 12
+                                color: Theme.textBright
                             }
-                            onTextChanged: {
-                                if (root.client && text !== root.client.githubToken) {
-                                    root.client.setGithubToken(text)
+
+                            Item { Layout.fillWidth: true }
+
+                            Button {
+                                id: previewBtn
+                                text: previewBox.visible ? "Hide Details" : "Preview"
+                                flat: true
+                                Layout.preferredHeight: 24
+                                leftPadding: 10
+                                rightPadding: 10
+                                background: Rectangle {
+                                    color: previewBtn.hovered ? Theme.bgHover : "transparent"
+                                    border.color: Theme.borderSubtle
+                                    border.width: 1
+                                    radius: 4
+                                }
+                                contentItem: Text {
+                                    text: previewBtn.text
+                                    color: Theme.textMain
+                                    font.pixelSize: 11
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: {
+                                    previewBox.visible = !previewBox.visible
+                                    root.refreshDiagnosticsPreview()
+                                }
+                            }
+
+                            Button {
+                                id: copyBtn
+                                text: "Copy"
+                                flat: true
+                                Layout.preferredHeight: 24
+                                leftPadding: 10
+                                rightPadding: 10
+                                background: Rectangle {
+                                    color: copyBtn.hovered ? Theme.bgHover : "transparent"
+                                    border.color: Theme.borderSubtle
+                                    border.width: 1
+                                    radius: 4
+                                }
+                                contentItem: Text {
+                                    text: copyBtn.text
+                                    color: Theme.textMain
+                                    font.pixelSize: 11
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                onClicked: {
+                                    if (root.client) {
+                                        root.client.copyDiagnosticsToClipboard(logsCheck.checked, sysInfoCheck.checked, modelInfoCheck.checked)
+                                    }
                                 }
                             }
                         }
 
-                        CheckBox {
-                            id: showTokenCheck
-                            text: "Show"
+                        StyledCheckBox {
+                            id: sysInfoCheck
+                            Layout.fillWidth: true
+                            text: "System and hardware specifications"
+                            checked: true
+                            onToggled: root.refreshDiagnosticsPreview()
+                        }
+
+                        StyledCheckBox {
+                            id: modelInfoCheck
+                            Layout.fillWidth: true
+                            text: "AI model and runtime status"
+                            checked: true
+                            onToggled: root.refreshDiagnosticsPreview()
+                        }
+
+                        StyledCheckBox {
+                            id: logsCheck
+                            Layout.fillWidth: true
+                            text: "Recent application logs"
+                            checked: true
+                            onToggled: root.refreshDiagnosticsPreview()
                         }
                     }
                 }
 
-                // Feedback & Result Messages
                 Rectangle {
-                    visible: root.client && (root.client.hasError || root.client.statusMessage !== "")
+                    id: previewBox
+                    visible: false
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 180
+                    color: root.fieldBg
+                    border.color: Theme.borderSubtle
+                    border.width: 1
+                    radius: 4
+                    clip: true
+
+                    ScrollView {
+                        id: previewScrollView
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        contentWidth: availableWidth
+                        clip: true
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+                        TextArea {
+                            id: previewArea
+                            width: previewScrollView.availableWidth - (previewScrollView.ScrollBar.vertical.visible ? 10 : 0)
+                            readOnly: true
+                            selectByMouse: true
+                            text: (root.client && previewBox.visible) ? root.client.diagnosticPreview : ""
+                            placeholderText: "Collecting diagnostic data..."
+                            placeholderTextColor: root.fieldPlaceholder
+                            font.family: "Consolas, Courier New, monospace"
+                            font.pixelSize: 11
+                            color: Theme.textMain
+                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                            padding: 8
+                            background: null
+                        }
+                    }
+                }
+
+                // Status Feedback Banner
+                Rectangle {
+                    visible: root.client && (root.client.hasFeedbackError || root.client.feedbackStatusMessage !== "")
                     Layout.fillWidth: true
                     Layout.preferredHeight: 36
                     radius: 4
-                    color: (root.client && root.client.hasError) ? Theme.badgeDangerBg : Theme.badgeSuccessBg
-                    border.color: (root.client && root.client.hasError) ? Theme.badgeDangerBorder : Theme.successColor
+                    color: (root.client && root.client.hasFeedbackError) ? Theme.badgeDangerBg : Theme.badgeSuccessBg
+                    border.color: (root.client && root.client.hasFeedbackError) ? Theme.badgeDangerBorder : Theme.successColor
                     border.width: 1
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 8
+                        anchors.margins: 10
                         spacing: 8
-
-                        Text {
-                            text: (root.client && root.client.hasError) ? "⚠️" : "✅"
-                            font.pixelSize: 12
-                        }
 
                         Label {
                             Layout.fillWidth: true
-                            text: (root.client && root.client.hasError) ? root.client.errorMessage : (root.client ? root.client.statusMessage : "")
-                            color: (root.client && root.client.hasError) ? Theme.badgeDangerText : Theme.successColor
-                            font.pixelSize: 11
+                            text: (root.client && root.client.hasFeedbackError) ? root.client.feedbackErrorMessage : (root.client ? root.client.feedbackStatusMessage : "")
+                            color: (root.client && root.client.hasFeedbackError) ? Theme.badgeDangerText : Theme.successColor
+                            font.pixelSize: 12
                             elide: Text.ElideRight
-                        }
-
-                        Button {
-                            visible: root.client && root.client.lastIssueUrl !== ""
-                            text: "View Issue"
-                            flat: true
-                            Layout.preferredHeight: 22
-                            onClicked: {
-                                if (root.client && root.client.lastIssueUrl !== "") {
-                                    Qt.openUrlExternally(root.client.lastIssueUrl)
-                                }
-                            }
                         }
                     }
                 }
@@ -398,69 +459,61 @@ Popup {
             BusyIndicator {
                 running: root.client ? root.client.isSubmittingIssue : false
                 visible: running
-                Layout.preferredWidth: 24
-                Layout.preferredHeight: 24
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
             }
 
             Label {
                 visible: root.client ? root.client.isSubmittingIssue : false
-                text: "Uploading issue to GitHub..."
-                font.pixelSize: 11
-                color: Theme.brandAccent
+                text: "Submitting..."
+                font.pixelSize: 12
+                color: Theme.textMain
             }
 
             Item { Layout.fillWidth: true }
 
             Button {
+                id: cancelBtn
                 text: "Cancel"
                 flat: true
-                Layout.preferredHeight: 30
-                onClicked: root.close()
-            }
-
-            // Direct in-app submit or submit via web
-            Button {
-                text: "🌐 Open on GitHub.com"
-                flat: true
-                Layout.preferredHeight: 30
+                Layout.preferredHeight: 32
+                Layout.preferredWidth: 84
                 background: Rectangle {
-                    color: parent.hovered ? Theme.bgHover : "transparent"
+                    color: cancelBtn.hovered ? Theme.bgHover : "transparent"
                     border.color: Theme.borderSubtle
                     border.width: 1
                     radius: 4
                 }
-                onClicked: {
-                    if (titleInput.text.trim() === "") {
-                        titleInput.forceActiveFocus()
-                        return
-                    }
-                    if (root.client) {
-                        root.client.openBugReportInBrowser(
-                            titleInput.text,
-                            descInput.text,
-                            stepsInput.text,
-                            severityCombo.currentText,
-                            logsCheck.checked,
-                            sysInfoCheck.checked || modelInfoCheck.checked
-                        )
-                    }
+                contentItem: Text {
+                    text: cancelBtn.text
+                    color: Theme.textMain
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                 }
+                onClicked: root.close()
             }
 
             Button {
-                text: "Submit to GitHub"
+                id: submitBtn
+                text: "Submit Report"
                 highlighted: true
-                enabled: titleInput.text.trim() !== "" && !(root.client && root.client.isSubmittingIssue)
-                Layout.preferredHeight: 30
+                enabled: titleInput.text.trim() !== ""
+                    && descInput.text.trim() !== ""
+                    && root.emailValid
+                    && !(root.client && root.client.isSubmittingIssue)
+                Layout.preferredHeight: 32
+                Layout.preferredWidth: 120
                 background: Rectangle {
-                    color: parent.enabled
-                        ? (parent.down ? Theme.brandAccentPressed : (parent.hovered ? Theme.brandAccentHover : Theme.brandAccent))
+                    color: submitBtn.enabled
+                        ? (submitBtn.down ? Theme.brandAccentPressed : (submitBtn.hovered ? Theme.brandAccentHover : Theme.brandAccent))
                         : Theme.bgSubtle
                     radius: 4
                 }
                 contentItem: Text {
-                    text: parent.text
-                    color: parent.enabled ? "#ffffff" : Theme.textMuted
+                    text: submitBtn.text
+                    color: submitBtn.enabled ? "#ffffff" : root.fieldPlaceholder
                     font.pixelSize: 12
                     font.bold: true
                     horizontalAlignment: Text.AlignHCenter
@@ -474,7 +527,9 @@ Popup {
                             stepsInput.text,
                             severityCombo.currentText,
                             logsCheck.checked,
-                            sysInfoCheck.checked || modelInfoCheck.checked
+                            sysInfoCheck.checked,
+                            modelInfoCheck.checked,
+                            emailInput.text
                         )
                     }
                 }
@@ -482,4 +537,3 @@ Popup {
         }
     }
 }
-

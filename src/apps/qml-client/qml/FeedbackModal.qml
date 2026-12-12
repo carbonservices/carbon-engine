@@ -8,73 +8,75 @@ Popup {
     modal: true
     focus: true
     anchors.centerIn: parent
-    width: Math.min(540, parent.width - 40)
-    height: Math.min(520, parent.height - 40)
+    width: Math.min(520, parent.width - 40)
+    height: Math.min(540, parent.height - 40)
+    padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    property var client: (typeof appWindow !== "undefined" && appWindow.gitHubClient) ? appWindow.gitHubClient : (typeof backendGitHubClient !== "undefined" ? backendGitHubClient : null)
+    property var client: (typeof appWindow !== "undefined" && appWindow.feedbackClient)
+        ? appWindow.feedbackClient
+        : (typeof backendFeedbackClient !== "undefined" ? backendFeedbackClient : null)
 
     property int selectedRating: 5
     property int hoveredRating: 0
 
+    readonly property color fieldBg: Theme.isDarkMode ? "#26282b" : "#ffffff"
+    readonly property color fieldPlaceholder: Theme.isDarkMode ? "#9ca3af" : "#6e7781"
+    readonly property bool emailValid: feedbackEmailInput.text.trim() === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(feedbackEmailInput.text.trim())
+
     background: Rectangle {
-        color: Theme.bgMain
+        color: Theme.bgCard
         radius: 8
-        border.color: Theme.borderCol
+        border.color: Theme.borderDialog
         border.width: 1
 
         Rectangle {
             z: -1
             anchors.fill: parent
             anchors.margins: -4
-            radius: 12
+            radius: 11
             color: "#000000"
-            opacity: 0.3
+            opacity: Theme.isDarkMode ? 0.45 : 0.16
         }
     }
 
     contentItem: ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 20
+        anchors.margins: 22
         spacing: 14
 
         // Header
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: 10
 
-            Text {
-                text: "⭐"
-                font.pixelSize: 20
+            Rectangle {
+                width: 3
+                height: 18
+                radius: 1.5
+                color: Theme.brandAccent
             }
 
-            ColumnLayout {
-                spacing: 2
-                Label {
-                    text: "Rate & Share Feedback"
-                    font.bold: true
-                    font.pixelSize: 15
-                    color: Theme.textBright
-                }
-                Label {
-                    text: "Help us enhance Carbon ESG with your experience and suggestions."
-                    font.pixelSize: 11
-                    color: Theme.textMuted
-                }
+            Label {
+                text: "Send Feedback"
+                font.bold: true
+                font.pixelSize: 15
+                color: Theme.textBright
             }
 
             Item { Layout.fillWidth: true }
 
-            // Close button
             Rectangle {
-                width: 24; height: 24; radius: 3
+                width: 26
+                height: 26
+                radius: 4
                 color: closeMouse.containsMouse ? Theme.bgHover : "transparent"
 
                 Text {
                     anchors.centerIn: parent
                     text: "✕"
                     font.pixelSize: 12
-                    color: closeMouse.containsMouse ? Theme.textBright : Theme.textMuted
+                    color: closeMouse.containsMouse ? Theme.textBright : Theme.textMain
                 }
 
                 MouseArea {
@@ -89,38 +91,35 @@ Popup {
 
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderCol }
 
-        // Star Rating Selection
-        ColumnLayout {
+        // Rating Row
+        RowLayout {
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 6
+            spacing: 12
 
             Label {
-                text: "How would you rate Carbon ESG?"
+                text: "Rating"
                 font.pixelSize: 12
-                font.bold: true
+                font.weight: Font.DemiBold
                 color: Theme.textMain
-                Layout.alignment: Qt.AlignHCenter
             }
 
             RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 8
+                spacing: 4
 
                 Repeater {
                     model: 5
                     delegate: Item {
-                        width: 38
-                        height: 38
+                        width: 28
+                        height: 28
 
                         property int starIndex: index + 1
                         property bool isLit: root.hoveredRating > 0 ? (starIndex <= root.hoveredRating) : (starIndex <= root.selectedRating)
 
                         Text {
                             anchors.centerIn: parent
-                            text: parent.isLit ? "⭐" : "☆"
-                            font.pixelSize: 26
-                            color: parent.isLit ? "#eab308" : Theme.textMuted
+                            text: parent.isLit ? "★" : "☆"
+                            font.pixelSize: 20
+                            color: parent.isLit ? Theme.brandAccent : Theme.borderDialog
                         }
 
                         MouseArea {
@@ -140,63 +139,103 @@ Popup {
                 text: {
                     var r = root.hoveredRating > 0 ? root.hoveredRating : root.selectedRating
                     switch (r) {
-                        case 1: return "1 - Poor (Needs substantial improvement)"
-                        case 2: return "2 - Fair (Met some expectations)"
-                        case 3: return "3 - Good (Satisfactory ESG extraction)"
-                        case 4: return "4 - Very Good (Smooth & fast experience)"
-                        case 5: return "5 - Excellent (Outstanding local AI performance!)"
+                        case 1: return "1 / 5  Poor"
+                        case 2: return "2 / 5  Fair"
+                        case 3: return "3 / 5  Satisfactory"
+                        case 4: return "4 / 5  Good"
+                        case 5: return "5 / 5  Excellent"
                         default: return ""
                     }
                 }
-                font.pixelSize: 11
-                color: Theme.brandAccent
-                font.bold: true
-                Layout.alignment: Qt.AlignHCenter
+                font.pixelSize: 12
+                color: Theme.textMain
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
             }
         }
 
         // Category Selection
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 4
+            spacing: 5
 
             Label {
-                text: "Feedback Category"
-                font.pixelSize: 11
-                font.bold: true
+                text: "Category"
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
                 color: Theme.textMain
             }
 
-            ComboBox {
+            StyledComboBox {
                 id: categoryCombo
                 Layout.fillWidth: true
+                Layout.preferredHeight: 34
                 model: [
-                    "General User Experience",
-                    "AI Model Extraction Accuracy & Speed",
-                    "BRSR Report Editing & Export",
-                    "Performance & Hardware Acceleration",
-                    "Feature Request / Suggestion",
+                    "General Experience",
+                    "Extraction Accuracy",
+                    "Report Editing & Export",
+                    "Performance",
+                    "Feature Request",
                     "Other"
                 ]
+            }
+        }
+
+        // Email
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 5
+
+            RowLayout {
+                spacing: 6
+                Label {
+                    text: "Email (Optional)"
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    color: Theme.textMain
+                }
+                Label {
+                    visible: !root.emailValid
+                    text: "Enter a valid email address"
+                    font.pixelSize: 11
+                    color: Theme.dangerColor
+                }
+            }
+
+            TextField {
+                id: feedbackEmailInput
+                Layout.fillWidth: true
+                Layout.preferredHeight: 34
+                font.pixelSize: 12
+                color: Theme.textBright
+                placeholderText: "name@company.com"
+                placeholderTextColor: root.fieldPlaceholder
+                inputMethodHints: Qt.ImhEmailCharactersOnly
+                selectionColor: Theme.brandAccent
+                selectedTextColor: "#ffffff"
+                leftPadding: 10
+                rightPadding: 10
                 background: Rectangle {
-                    color: Theme.bgInput
-                    border.color: Theme.borderSubtle
+                    color: root.fieldBg
+                    border.color: !root.emailValid
+                        ? Theme.dangerColor
+                        : (feedbackEmailInput.activeFocus ? Theme.brandAccent : Theme.borderSubtle)
                     border.width: 1
                     radius: 4
                 }
             }
         }
 
-        // Comments Input
+        // Comments
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 4
+            spacing: 5
 
             Label {
-                text: "Your Comments & Suggestions"
-                font.pixelSize: 11
-                font.bold: true
+                text: "Comments"
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
                 color: Theme.textMain
             }
 
@@ -204,11 +243,16 @@ Popup {
                 id: commentsInput
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                placeholderText: "Tell us what you liked, what can be improved, or any features you'd like to see added..."
+                font.pixelSize: 12
                 wrapMode: Text.WordWrap
                 color: Theme.textBright
+                placeholderText: "Share details or suggestions"
+                placeholderTextColor: root.fieldPlaceholder
+                selectionColor: Theme.brandAccent
+                selectedTextColor: "#ffffff"
+                padding: 10
                 background: Rectangle {
-                    color: Theme.bgInput
+                    color: root.fieldBg
                     border.color: commentsInput.activeFocus ? Theme.brandAccent : Theme.borderSubtle
                     border.width: 1
                     radius: 4
@@ -216,53 +260,12 @@ Popup {
             }
         }
 
-        // Anonymous hardware specs toggle
-        CheckBox {
+        StyledCheckBox {
             id: attachSpecsCheck
-            text: "Include anonymous hardware specifications (GPU, CPU, RAM) to assist optimization"
-            checked: true
-        }
-
-        // Status Message Banner
-        Rectangle {
-            visible: root.client && (root.client.hasError || root.client.statusMessage !== "")
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
-            radius: 4
-            color: (root.client && root.client.hasError) ? Theme.badgeDangerBg : Theme.badgeSuccessBg
-            border.color: (root.client && root.client.hasError) ? Theme.badgeDangerBorder : Theme.successColor
-            border.width: 1
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 6
-                spacing: 6
-
-                Text {
-                    text: (root.client && root.client.hasError) ? "⚠️" : "✅"
-                    font.pixelSize: 12
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    text: (root.client && root.client.hasError) ? root.client.errorMessage : (root.client ? root.client.statusMessage : "")
-                    color: (root.client && root.client.hasError) ? Theme.badgeDangerText : Theme.successColor
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                }
-
-                Button {
-                    visible: root.client && root.client.lastIssueUrl !== ""
-                    text: "View Issue"
-                    flat: true
-                    Layout.preferredHeight: 22
-                    onClicked: {
-                        if (root.client && root.client.lastIssueUrl !== "") {
-                            Qt.openUrlExternally(root.client.lastIssueUrl)
-                        }
-                    }
-                }
-            }
+            text: "Include anonymous hardware specifications"
+            checked: true
+            padding: 2
         }
 
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderCol }
@@ -275,9 +278,25 @@ Popup {
             Item { Layout.fillWidth: true }
 
             Button {
-                text: "Later"
+                id: laterBtn
+                text: "Cancel"
                 flat: true
-                Layout.preferredHeight: 30
+                Layout.preferredHeight: 32
+                Layout.preferredWidth: 84
+                background: Rectangle {
+                    color: laterBtn.hovered ? Theme.bgHover : "transparent"
+                    border.color: Theme.borderSubtle
+                    border.width: 1
+                    radius: 4
+                }
+                contentItem: Text {
+                    text: laterBtn.text
+                    color: Theme.textMain
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
                 onClicked: {
                     if (root.client) root.client.snoozeFeedback(7)
                     root.close()
@@ -285,39 +304,21 @@ Popup {
             }
 
             Button {
-                text: "🌐 Open on GitHub.com"
-                flat: true
-                Layout.preferredHeight: 30
-                background: Rectangle {
-                    color: parent.hovered ? Theme.bgHover : "transparent"
-                    border.color: Theme.borderSubtle
-                    border.width: 1
-                    radius: 4
-                }
-                onClicked: {
-                    if (root.client) {
-                        root.client.openFeedbackInBrowser(
-                            root.selectedRating,
-                            categoryCombo.currentText,
-                            commentsInput.text,
-                            attachSpecsCheck.checked
-                        )
-                    }
-                    root.close()
-                }
-            }
-
-            Button {
+                id: submitFeedbackBtn
                 text: "Submit Feedback"
                 highlighted: true
-                Layout.preferredHeight: 30
+                enabled: root.emailValid
+                Layout.preferredHeight: 32
+                Layout.preferredWidth: 132
                 background: Rectangle {
-                    color: parent.down ? Theme.brandAccentPressed : (parent.hovered ? Theme.brandAccentHover : Theme.brandAccent)
+                    color: submitFeedbackBtn.enabled
+                        ? (submitFeedbackBtn.down ? Theme.brandAccentPressed : (submitFeedbackBtn.hovered ? Theme.brandAccentHover : Theme.brandAccent))
+                        : Theme.bgSubtle
                     radius: 4
                 }
                 contentItem: Text {
-                    text: parent.text
-                    color: "#ffffff"
+                    text: submitFeedbackBtn.text
+                    color: submitFeedbackBtn.enabled ? "#ffffff" : root.fieldPlaceholder
                     font.pixelSize: 12
                     font.bold: true
                     horizontalAlignment: Text.AlignHCenter
@@ -329,7 +330,8 @@ Popup {
                             root.selectedRating,
                             categoryCombo.currentText,
                             commentsInput.text,
-                            attachSpecsCheck.checked
+                            attachSpecsCheck.checked,
+                            feedbackEmailInput.text
                         )
                     }
                     root.close()
@@ -338,4 +340,3 @@ Popup {
         }
     }
 }
-

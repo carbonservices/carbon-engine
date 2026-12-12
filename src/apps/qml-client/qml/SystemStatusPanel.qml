@@ -109,12 +109,12 @@ Rectangle {
                 StatusRow {
                     label: "Model"
                     value: {
-                        if (typeof appWindow !== "undefined" && appWindow.modelDownloader && !appWindow.modelDownloader.modelsReady) {
+                        if (typeof appWindow !== "undefined" && appWindow.modelClient && !appWindow.modelClient.modelsReady) {
                             return "Not Downloaded"
                         }
                         return poller ? poller.activeModel : "—"
                     }
-                    valueColor: (typeof appWindow !== "undefined" && appWindow.modelDownloader && !appWindow.modelDownloader.modelsReady)
+                    valueColor: (typeof appWindow !== "undefined" && appWindow.modelClient && !appWindow.modelClient.modelsReady)
                         ? Theme.warningColor
                         : ((!poller || !poller.isConnected) ? Theme.textMuted : Theme.textBright)
                 }

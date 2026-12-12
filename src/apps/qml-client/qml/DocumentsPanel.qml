@@ -323,7 +323,7 @@ Rectangle {
             Button {
                 id: ingestBtn
                 text: root.batchConfirmed ? "Cancel Ingestion" : "Start Ingestion"
-                enabled: root.batchConfirmed || (root.daemonConnected && root.queueCount > 0 && (typeof appWindow === "undefined" || !appWindow.modelDownloader || appWindow.modelDownloader.modelsReady))
+                enabled: root.batchConfirmed || (root.daemonConnected && root.queueCount > 0 && (typeof appWindow === "undefined" || !appWindow.modelClient || appWindow.modelClient.modelsReady))
                 Layout.preferredHeight: 28
                 background: Rectangle {
                     color: !ingestBtn.enabled ? Theme.bgSubtle
@@ -332,7 +332,7 @@ Rectangle {
                         : (ingestBtn.hovered ? Theme.brandAccentHover : Theme.brandAccent)))
                     radius: 3
                 }
-                ToolTip.visible: hovered && !enabled && root.daemonConnected && root.queueCount > 0 && typeof appWindow !== "undefined" && appWindow.modelDownloader && !appWindow.modelDownloader.modelsReady
+                ToolTip.visible: hovered && !enabled && root.daemonConnected && root.queueCount > 0 && typeof appWindow !== "undefined" && appWindow.modelClient && !appWindow.modelClient.modelsReady
                 ToolTip.text: "AI models must be downloaded before starting ingestion."
                 ToolTip.delay: 300
                 contentItem: Text {

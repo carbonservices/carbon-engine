@@ -18,12 +18,13 @@ public:
     Q_INVOKABLE void fetchReports();
     Q_INVOKABLE void fetchDocuments(int jobId);
     Q_INVOKABLE void deleteReport(int jobId);
-    Q_INVOKABLE bool saveHtmlToFile(const QString& filePath, const QString& content);
+    Q_INVOKABLE void exportReportToFile(int jobId, const QString& filePath);
 
 signals:
     void reportReady(const QString& report);
-
     void reportFailed(const QString& reason);
+    void htmlExported(const QString& outputPath);
+    void htmlExportFailed(const QString& reason);
     void reportsReceived(const QJsonArray& reports);
     void documentsReceived(int jobId, const QJsonArray& documents);
     void reportDeleted(int jobId);
@@ -31,6 +32,7 @@ signals:
 
 private slots:
     void onFetchReportFinished();
+    void onExportReportFileFinished();
     void onFetchReportsFinished();
     void onDeleteReportFinished();
     void onFetchDocumentsFinished();

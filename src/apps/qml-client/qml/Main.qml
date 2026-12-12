@@ -123,6 +123,7 @@ ApplicationWindow {
     }
 
     function openBugReportModal() {
+        if (feedbackClient) feedbackClient.clearFeedbackStatus()
         bugReportModal.open()
     }
 
@@ -174,9 +175,9 @@ ApplicationWindow {
             appendStatus("Cannot start processing: backend daemon is disconnected.")
             return
         }
-        if (!modelDownloader.modelsReady) {
+        if (modelClient && !modelClient.modelsReady) {
             appendStatus("[Action Required] AI models are not downloaded. Starting background download...")
-            modelDownloader.startDownload()
+            modelClient.startDownload()
             return
         }
         if (documentQueueModel.count === 0) return
@@ -324,27 +325,33 @@ ApplicationWindow {
                     appendStatus("Backend daemon disconnected.")
                 } else {
                     appendStatus("Connected to carbon-engine daemon (" + systemPoller.activeModel + ").")
+                    if (modelClient) modelClient.refreshStatus()
+                    if (feedbackClient) feedbackClient.refreshPromptStatus()
                 }
             }
         }
     }
     Connections {
-        target: backendModelDownloader
+        target: backendModelClient
         function onDownloadCompleted() {
             appendStatus("All AI models have been downloaded and verified in local storage.")
-            if (systemPoller) {
-                systemPoller.startPolling()
+        }
+        function onModelsChecked(ready) {
+            if (ready) {
+                appendStatus("Verified: AI models are installed on disk.")
+            } else {
+                appendStatus("AI models are not yet downloaded.")
             }
         }
         function onErrorChanged() {
-            if (backendModelDownloader && backendModelDownloader.hasError) {
-                appendStatus("[Model Download Error] " + backendModelDownloader.errorMessage)
+            if (backendModelClient && backendModelClient.hasError) {
+                appendStatus("[Model Download Error] " + backendModelClient.errorMessage)
             }
         }
     }
 
-    readonly property var modelDownloader: backendModelDownloader
-    readonly property var gitHubClient: (typeof backendGitHubClient !== "undefined") ? backendGitHubClient : null
+    readonly property var modelClient: (typeof backendModelClient !== "undefined") ? backendModelClient : null
+    readonly property var feedbackClient: (typeof backendFeedbackClient !== "undefined") ? backendFeedbackClient : null
     property alias systemPoller: systemPoller
     property bool lastKnownConnected: false
 
@@ -393,8 +400,8 @@ ApplicationWindow {
             appWindow.isCurrentReportLocked = true
             reportClient.fetchReport(jobId)
             reportClient.fetchReports()
-            if (gitHubClient) {
-                gitHubClient.recordReportCompleted()
+            if (feedbackClient) {
+                feedbackClient.refreshPromptStatus()
             }
         }
     }
@@ -406,6 +413,8 @@ ApplicationWindow {
             appendStatus("Report generated successfully.")
         }
         onReportFailed: function(reason) { appendStatus("Report fetch failed: " + reason) }
+        onHtmlExported: function(outputPath) { appendStatus("Exported HTML report to: " + outputPath) }
+        onHtmlExportFailed: function(reason) { appendStatus("Failed to export HTML report: " + reason) }
         onReportsReceived: function(reports) {
             reportsHistoryModel.clear()
             for (var i = 0; i < reports.length; ++i) {
@@ -634,16 +643,16 @@ ApplicationWindow {
                     Text {
                         text: !systemPoller.isConnected ? "●" : "⚡"
                         font.pixelSize: !systemPoller.isConnected ? 10 : 11
-                        color: !systemPoller.isConnected ? Theme.badgeDangerText : (!modelDownloader.modelsReady ? Theme.warningColor : Theme.brandAccent)
+                        color: !systemPoller.isConnected ? Theme.badgeDangerText : ((modelClient && !modelClient.modelsReady) ? Theme.warningColor : Theme.brandAccent)
                     }
 
                     Label {
                         text: {
                             if (!systemPoller.isConnected) return "Disconnected"
-                            if (!modelDownloader.modelsReady) return "Models Required"
+                            if (modelClient && !modelClient.modelsReady) return "Models Required"
                             return systemPoller.activeModel + " • " + systemPoller.workloadTag
                         }
-                        color: !systemPoller.isConnected ? Theme.badgeDangerText : (!modelDownloader.modelsReady ? Theme.warningColor : Theme.textBright)
+                        color: !systemPoller.isConnected ? Theme.badgeDangerText : ((modelClient && !modelClient.modelsReady) ? Theme.warningColor : Theme.textBright)
                         font.pixelSize: 10
                         font.bold: true
                     }
@@ -652,7 +661,7 @@ ApplicationWindow {
 
             // Update Notification Pill in Titlebar
             Rectangle {
-                visible: gitHubClient && gitHubClient.updateAvailable
+                visible: feedbackClient && feedbackClient.updateAvailable
                 Layout.alignment: Qt.AlignVCenter
                 Layout.preferredHeight: 24
                 Layout.preferredWidth: updatePillLayout.implicitWidth + 16
@@ -664,10 +673,10 @@ ApplicationWindow {
                 RowLayout {
                     id: updatePillLayout
                     anchors.centerIn: parent
-                    spacing: 4
-                    Text { text: "🚀"; font.pixelSize: 10 }
+                    spacing: 5
+                    Rectangle { width: 6; height: 6; radius: 3; color: Theme.brandAccent }
                     Label {
-                        text: "Update v" + (gitHubClient ? gitHubClient.latestVersion : "")
+                        text: "Update v" + (feedbackClient ? feedbackClient.latestVersion : "")
                         color: Theme.badgePillBlueText
                         font.pixelSize: 10
                         font.bold: true
@@ -679,37 +688,11 @@ ApplicationWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: if (gitHubClient) gitHubClient.downloadAndInstallUpdate()
+                    onClicked: if (feedbackClient) feedbackClient.downloadAndInstallUpdate()
                 }
                 ToolTip.visible: updateMouse.containsMouse
                 ToolTip.text: "New release available! Click to download & install."
                 ToolTip.delay: 300
-            }
-
-            // Report Bug / Feedback Button
-            Button {
-                Layout.alignment: Qt.AlignVCenter
-                Layout.preferredHeight: 26
-                Layout.preferredWidth: 32
-                flat: true
-                hoverEnabled: true
-                background: Rectangle {
-                    color: parent.hovered ? Theme.bgHover : (parent.pressed ? Theme.bgActive : "transparent")
-                    border.color: parent.hovered ? Theme.borderSubtle : "transparent"
-                    border.width: 1
-                    radius: 4
-                }
-                contentItem: Text {
-                    text: "🐞"
-                    color: Theme.textMain
-                    font.pixelSize: 13
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                ToolTip.visible: hovered
-                ToolTip.text: "Report Bug / File Issue"
-                ToolTip.delay: 300
-                onClicked: appWindow.openBugReportModal()
             }
 
             // Hardware / Testing Settings Toggle

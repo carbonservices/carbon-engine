@@ -1,4 +1,5 @@
-#pragma once
+#ifndef REPORT_EXPORTER_H
+#define REPORT_EXPORTER_H
 #include <QString>
 #include "BRSRSchema.h"
 #include "db/Database.h"
@@ -21,3 +22,5 @@ private:
     const BRSRSchemaCatalog& _catalog;
     Logger _log{"ReportExporter"};
 };
+
+#endif // REPORT_EXPORTER_H

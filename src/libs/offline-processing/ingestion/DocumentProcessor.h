@@ -1,4 +1,5 @@
-#pragma once
+#ifndef DOCUMENT_PROCESSOR_H
+#define DOCUMENT_PROCESSOR_H
 #include <string>
 #include <vector>
 #include <memory>
@@ -53,3 +54,5 @@ private:
     std::vector<std::unique_ptr<PageTextExtractor>> _extractors;
     std::unique_ptr<OcrTextExtractor> _imageOcr;
 };
+
+#endif // DOCUMENT_PROCESSOR_H

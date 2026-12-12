@@ -1,4 +1,5 @@
-#pragma once
+#ifndef REPORT_EXTRACTION_SERVICE_H
+#define REPORT_EXTRACTION_SERVICE_H
 
 #include <atomic>
 #include <QElapsedTimer>
@@ -86,3 +87,4 @@ private:
     Logger _log{"ReportExtractionService"};
 };
 
+#endif // REPORT_EXTRACTION_SERVICE_H

@@ -1,4 +1,5 @@
-#pragma once
+#ifndef MODEL_DOWNLOADER_H
+#define MODEL_DOWNLOADER_H
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -109,3 +110,5 @@ private:
 
     Logger _log;
 };
+
+#endif // MODEL_DOWNLOADER_H

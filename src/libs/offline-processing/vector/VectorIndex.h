@@ -1,4 +1,6 @@
-#pragma once
+#ifndef VECTOR_INDEX_H
+#define VECTOR_INDEX_H
+
 #include <vector>
 #include <QMutex>
 #include <faiss/IndexHNSW.h>
@@ -18,3 +20,5 @@ private:
     faiss::IndexHNSWFlat _hnsw;
     faiss::IndexIDMap _index;
 };
+
+#endif // VECTOR_INDEX_H

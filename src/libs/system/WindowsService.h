@@ -1,4 +1,5 @@
-#pragma once
+#ifndef WINDOWS_SERVICE_H
+#define WINDOWS_SERVICE_H
 
 #include <QString>
 #include <functional>
@@ -31,3 +32,4 @@ public:
     static bool isServiceRunning();
 };
 
+#endif // WINDOWS_SERVICE_H

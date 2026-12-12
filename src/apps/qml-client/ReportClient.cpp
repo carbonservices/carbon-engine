@@ -6,8 +6,6 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QUrlQuery>
-#include <QFile>
-#include <QTextStream>
 
 ReportClient::ReportClient(QObject *parent) : ApiClientBase(parent) {}
 
@@ -146,25 +144,38 @@ void ReportClient::onFetchDocumentsFinished()
     }
 }
 
-bool ReportClient::saveHtmlToFile(const QString &filePath, const QString &content)
+void ReportClient::exportReportToFile(int jobId, const QString& filePath)
 {
-    QString localPath = filePath;
-    QUrl url(localPath);
-    if (url.isLocalFile()) {
-        localPath = url.toLocalFile();
-    } else if (localPath.startsWith("file://", Qt::CaseInsensitive)) {
-        localPath = QUrl(localPath).toLocalFile();
+    _log.info(QString("Requesting backend HTML export for job %1 to %2").arg(jobId).arg(filePath));
+
+    QNetworkRequest request = createJsonRequest(endpoint(ApiRoutes::ReportExport));
+    QJsonDocument body(QJsonObject{{"job_id", jobId}, {"output_path", filePath}});
+    QNetworkReply* reply = network().post(request, body.toJson());
+    reply->setProperty("outputPath", filePath);
+
+    connect(reply, &QNetworkReply::finished, this, &ReportClient::onExportReportFileFinished);
+}
+
+void ReportClient::onExportReportFileFinished()
+{
+    auto* reply = qobject_cast<QNetworkReply*>(sender());
+    if (!reply) return;
+    reply->deleteLater();
+    const QString requestedPath = reply->property("outputPath").toString();
+
+    if (reply->error() != QNetworkReply::NoError) {
+        QString reason = reply->errorString();
+        const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+        if (doc.isObject() && doc.object().contains("error")) {
+            reason = doc.object().value("error").toString();
+        }
+        _log.error(QString("Backend HTML export failed: %1").arg(reason));
+        emit htmlExportFailed(reason);
+        return;
     }
 
-    QFile file(localPath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        _log.error(QString("Failed to open file for writing: %1").arg(localPath));
-        return false;
-    }
-
-    QTextStream out(&file);
-    out << content;
-    file.close();
-    _log.info(QString("Report saved successfully to: %1").arg(localPath));
-    return true;
+    const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+    const QString savedPath = doc.isObject() ? doc.object().value("output_path").toString(requestedPath) : requestedPath;
+    _log.info(QString("Report exported by backend to: %1").arg(savedPath));
+    emit htmlExported(savedPath);
 }

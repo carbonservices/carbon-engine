@@ -15,6 +15,8 @@
 #include <QHttpHeaders>
 #include <QFile>
 #include <QCoreApplication>
+#include <QTextStream>
+#include <QUrl>
 #include <QtConcurrent/QtConcurrent>
 
 static QHttpServerResponse jsonError(QHttpServerResponder::StatusCode code, const QString &message)
@@ -81,10 +83,13 @@ HttpServer::HttpServer(Database &db, LlamaEngine &llama,
                        SystemMonitor &monitor, const BRSRSchemaCatalog &catalog,
                        ReportExtractionService &extractionService, ReportExporter &exporter,
                        JobQueue &jobQueue,
+                       ModelDownloader &modelDownloader,
+                       FeedbackService &feedbackService,
                        QObject *parent)
     : QObject(parent), _db(db), _llama(llama), _indexRegistry(indexRegistry), _monitor(monitor),
       _catalog(catalog), _extractionService(extractionService), _exporter(exporter),
-      _reportService(db, catalog), _jobQueue(jobQueue)
+      _reportService(db, catalog), _jobQueue(jobQueue),
+      _modelDownloader(modelDownloader), _feedbackService(feedbackService)
 {
     // Global CORS middleware: inject Access-Control headers into all responses
     _server.addAfterRequestHandler(this, &HttpServer::handleCorsAfterRequest);
@@ -111,6 +116,23 @@ HttpServer::HttpServer(Database &db, LlamaEngine &llama,
     _server.route(ApiRoutes::Reports, QHttpServerRequest::Method::Delete, this, &HttpServer::handleReportDelete);
     _server.route(ApiRoutes::Documents, QHttpServerRequest::Method::Get, this, &HttpServer::handleJobDocuments);
     _server.route(ApiRoutes::SchemaBrsr, QHttpServerRequest::Method::Get, this, &HttpServer::handleGetSchemaBrsr);
+
+    _server.route(ApiRoutes::Models, QHttpServerRequest::Method::Get, this, &HttpServer::handleGetModels);
+    _server.route(ApiRoutes::ModelsDownload, QHttpServerRequest::Method::Post, this, &HttpServer::handlePostModelsDownload);
+    _server.route(ApiRoutes::ModelsCancel, QHttpServerRequest::Method::Post, this, &HttpServer::handlePostModelsCancel);
+    _server.route(ApiRoutes::ModelsCheck, QHttpServerRequest::Method::Post, this, &HttpServer::handlePostModelsCheck);
+
+    _server.route(ApiRoutes::Updates, QHttpServerRequest::Method::Get, this, &HttpServer::handleGetUpdates);
+    _server.route(ApiRoutes::UpdatesCheck, QHttpServerRequest::Method::Post, this, &HttpServer::handlePostUpdatesCheck);
+    _server.route(ApiRoutes::UpdatesDismiss, QHttpServerRequest::Method::Post, this, &HttpServer::handlePostUpdatesDismiss);
+
+    _server.route(ApiRoutes::DiagnosticsPreview, QHttpServerRequest::Method::Get, this, &HttpServer::handleGetDiagnosticsPreview);
+    _server.route(ApiRoutes::DiagnosticsBugReport, QHttpServerRequest::Method::Post, this, &HttpServer::handlePostBugReport);
+
+    _server.route(ApiRoutes::FeedbackStatus, QHttpServerRequest::Method::Get, this, &HttpServer::handleGetFeedbackStatus);
+    _server.route(ApiRoutes::FeedbackSubmit, QHttpServerRequest::Method::Post, this, &HttpServer::handlePostFeedback);
+    _server.route(ApiRoutes::FeedbackSnooze, QHttpServerRequest::Method::Post, this, &HttpServer::handlePostFeedbackSnooze);
+    _server.route(ApiRoutes::FeedbackDismiss, QHttpServerRequest::Method::Post, this, &HttpServer::handlePostFeedbackDismiss);
 
     _server.route("/logo.png", QHttpServerRequest::Method::Get, &HttpServer::handleServeLogo);
     _server.route("/api/logo", QHttpServerRequest::Method::Get, &HttpServer::handleServeLogo);
@@ -249,7 +271,6 @@ QFuture<QHttpServerResponse> HttpServer::handleSystemStatus(const QHttpServerReq
     obj["active_engine_mode"]   = EngineMode::Offline;
     bool genModelLoaded = _llama.isGenModelLoaded();
     bool genModelPresent = QFile::exists(kGenerationModelPath);
-    bool embdModelPresent = QFile::exists(kEmbeddingModelPath);
 
     QString activeModelName;
     if (genModelLoaded) {
@@ -264,8 +285,6 @@ QFuture<QHttpServerResponse> HttpServer::handleSystemStatus(const QHttpServerReq
 
     obj["active_model"]         = activeModelName;
     obj["model_loaded"]         = genModelLoaded;
-    obj["model_present"]        = genModelPresent;
-    obj["embedding_model_present"] = embdModelPresent;
     obj["inference_mode"]          = _llama.activeInferenceModeString();
     obj["force_cpu"]               = _llama.isForceCpu();
     obj["force_gpu"]               = _llama.isForceGpu();
@@ -567,6 +586,7 @@ QFuture<QHttpServerResponse> HttpServer::handleExtractionAccept(const QHttpServe
             QHttpServerResponder::StatusCode::InternalServerError,
             errMsg));
     }
+    _feedbackService.recordReportCompleted();
     QJsonObject resp;
     resp["status"] = ExtractionStatus::Accepted;
     resp["job_id"] = jobId;
@@ -589,10 +609,33 @@ QFuture<QHttpServerResponse> HttpServer::handleReportExport(const QHttpServerReq
 
     bool isLocked = _db.isReportLocked(jobId);
     QString html = _exporter.exportJob(jobId, allowDraft || isLocked);
+    QString outputPath = doc.object().value("output_path").toString().trimmed();
+
     QJsonObject resp;
-    resp["report"] = html;
     resp["job_id"] = jobId;
     resp["is_locked"] = isLocked;
+    if (!outputPath.isEmpty()) {
+        QUrl url(outputPath);
+        if (url.isLocalFile()) {
+            outputPath = url.toLocalFile();
+        } else if (outputPath.startsWith(QLatin1String("file://"), Qt::CaseInsensitive)) {
+            outputPath = QUrl(outputPath).toLocalFile();
+        }
+        QFile file(outputPath);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            _log.error(QString("Failed to write exported HTML report to %1: %2").arg(outputPath, file.errorString()));
+            return QtFuture::makeReadyFuture(jsonError(
+                QHttpServerResponder::StatusCode::InternalServerError,
+                QString("Failed to save exported report to '%1': %2").arg(outputPath, file.errorString())));
+        }
+        QTextStream out(&file);
+        out << html;
+        file.close();
+        resp["saved"] = true;
+        resp["output_path"] = outputPath;
+    } else {
+        resp["report"] = html;
+    }
     resp["_links"] = Hateoas::reportExportLinks(jobId, isLocked);
     return QtFuture::makeReadyFuture(QHttpServerResponse(resp));
 }
@@ -689,5 +732,183 @@ QFuture<QHttpServerResponse> HttpServer::handleGetSchemaBrsr(const QHttpServerRe
     QJsonObject schemaObj = _catalog.schemaMetadata();
     schemaObj["_links"] = Hateoas::schemaBrsrLinks();
     return QtFuture::makeReadyFuture(QHttpServerResponse(schemaObj));
+}
+
+QJsonObject HttpServer::buildModelsStatusJson() const
+{
+    QJsonObject obj;
+    obj["models_ready"] = ModelDownloader::areModelsPresent();
+    obj["formatted_total_size"] = ModelDownloader::formattedTotalSize();
+    obj["is_downloading"] = _modelDownloader.isDownloading();
+    obj["has_error"] = _modelDownloader.hasError();
+    obj["error_message"] = _modelDownloader.errorMessage();
+    obj["status_text"] = _modelDownloader.statusText();
+    obj["current_model_name"] = _modelDownloader.currentModelName();
+    obj["progress"] = _modelDownloader.progress();
+    obj["progress_percent"] = _modelDownloader.progressPercent();
+    obj["download_speed"] = _modelDownloader.downloadSpeed();
+    obj["target_directory"] = _modelDownloader.targetDirectory();
+    return obj;
+}
+
+static void appendOperationStatus(const OperationStatus& status, QJsonObject& obj)
+{
+    obj["status_message"] = status.statusMessage;
+    obj["error_message"] = status.errorMessage;
+    obj["has_error"] = status.hasError;
+}
+
+QJsonObject HttpServer::buildUpdatesStatusJson() const
+{
+    QJsonObject obj;
+    obj["current_version"] = _feedbackService.currentVersion();
+    obj["latest_version"] = _feedbackService.latestVersion();
+    obj["release_url"] = _feedbackService.releaseUrl();
+    obj["installer_download_url"] = _feedbackService.installerDownloadUrl();
+    obj["is_checking"] = _feedbackService.isCheckingUpdate();
+    obj["update_available"] = _feedbackService.updateAvailable();
+    obj["should_prompt_update"] = _feedbackService.shouldPromptUpdate();
+    appendOperationStatus(_feedbackService.updateStatus(), obj);
+    return obj;
+}
+
+QJsonObject HttpServer::buildFeedbackStatusJson() const
+{
+    QJsonObject obj;
+    obj["should_prompt_feedback"] = _feedbackService.shouldPromptFeedback();
+    obj["is_submitting"] = _feedbackService.isSubmittingIssue();
+    appendOperationStatus(_feedbackService.feedbackStatus(), obj);
+    return obj;
+}
+
+QFuture<QHttpServerResponse> HttpServer::handleGetModels(const QHttpServerRequest& /*request*/)
+{
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildModelsStatusJson()));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handlePostModelsDownload(const QHttpServerRequest& /*request*/)
+{
+    if (_modelDownloader.hasError()) {
+        _modelDownloader.retryDownload();
+    } else if (!_modelDownloader.isDownloading()) {
+        _modelDownloader.startDownload();
+    }
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildModelsStatusJson()));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handlePostModelsCancel(const QHttpServerRequest& /*request*/)
+{
+    _modelDownloader.cancelDownload();
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildModelsStatusJson()));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handlePostModelsCheck(const QHttpServerRequest& /*request*/)
+{
+    _modelDownloader.checkModels();
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildModelsStatusJson()));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handleGetUpdates(const QHttpServerRequest& /*request*/)
+{
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildUpdatesStatusJson()));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handlePostUpdatesCheck(const QHttpServerRequest& /*request*/)
+{
+    _feedbackService.clearUpdateStatus();
+    _feedbackService.checkForUpdates();
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildUpdatesStatusJson()));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handlePostUpdatesDismiss(const QHttpServerRequest& /*request*/)
+{
+    _feedbackService.dismissCurrentUpdate();
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildUpdatesStatusJson()));
+}
+
+static bool parseBoolQueryParam(const QHttpServerRequest& request, const char* key, bool fallback)
+{
+    const QString val = request.query().queryItemValue(key);
+    if (val.isEmpty()) {
+        return fallback;
+    }
+    return val != QLatin1String("0") && val != QLatin1String("false");
+}
+
+QFuture<QHttpServerResponse> HttpServer::handleGetDiagnosticsPreview(const QHttpServerRequest& request)
+{
+    const bool includeLogs = parseBoolQueryParam(request, "include_logs", true);
+    const bool includeSysInfo = parseBoolQueryParam(request, "include_sys_info", true);
+    const bool includeModelInfo = parseBoolQueryParam(request, "include_model_info", includeSysInfo);
+
+    QJsonObject obj;
+    obj["markdown"] = _feedbackService.getDiagnosticPreview(includeLogs, includeSysInfo, includeModelInfo);
+    return QtFuture::makeReadyFuture(QHttpServerResponse(obj));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handlePostBugReport(const QHttpServerRequest& request)
+{
+    auto doc = QJsonDocument::fromJson(request.body());
+    if (!doc.isObject()) {
+        return QtFuture::makeReadyFuture(jsonError(
+            QHttpServerResponder::StatusCode::BadRequest,
+            "Invalid JSON payload for bug report"));
+    }
+
+    QJsonObject reqObj = doc.object();
+    const bool includeSysInfo = reqObj.value("include_sys_info").toBool(true);
+    const bool includeModelInfo = reqObj.value("include_model_info").toBool(includeSysInfo);
+    _feedbackService.clearFeedbackStatus();
+    _feedbackService.submitBugReport(
+        reqObj.value("title").toString(),
+        reqObj.value("description").toString(),
+        reqObj.value("steps").toString(),
+        reqObj.value("severity").toString(),
+        reqObj.value("include_logs").toBool(true),
+        includeSysInfo,
+        includeModelInfo,
+        reqObj.value("contact_email").toString()
+    );
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildFeedbackStatusJson()));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handleGetFeedbackStatus(const QHttpServerRequest& /*request*/)
+{
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildFeedbackStatusJson()));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handlePostFeedback(const QHttpServerRequest& request)
+{
+    auto doc = QJsonDocument::fromJson(request.body());
+    if (!doc.isObject()) {
+        return QtFuture::makeReadyFuture(jsonError(
+            QHttpServerResponder::StatusCode::BadRequest,
+            "Invalid JSON payload for feedback"));
+    }
+
+    QJsonObject reqObj = doc.object();
+    _feedbackService.clearFeedbackStatus();
+    _feedbackService.submitFeedback(
+        reqObj.value("rating").toInt(5),
+        reqObj.value("category").toString(),
+        reqObj.value("comments").toString(),
+        reqObj.value("include_sys_info").toBool(true),
+        reqObj.value("contact_email").toString()
+    );
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildFeedbackStatusJson()));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handlePostFeedbackSnooze(const QHttpServerRequest& request)
+{
+    auto doc = QJsonDocument::fromJson(request.body());
+    int days = doc.isObject() ? doc.object().value("days").toInt(7) : 7;
+    _feedbackService.snoozeFeedback(days);
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildFeedbackStatusJson()));
+}
+
+QFuture<QHttpServerResponse> HttpServer::handlePostFeedbackDismiss(const QHttpServerRequest& /*request*/)
+{
+    _feedbackService.dismissFeedbackForever();
+    return QtFuture::makeReadyFuture(QHttpServerResponse(buildFeedbackStatusJson()));
 }
 

@@ -1,6 +1,4 @@
-#include <QFile>
 #include <QGuiApplication>
-#include <QProcess>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -8,40 +6,17 @@
 #include <QtQml>
 #include <QtWebEngineQuick>
 
+#include "FeedbackClient.h"
+#include "ModelClient.h"
 #include "constants/CommonConstants.h"
 #include "logging/Logger.h"
-#include "model/ModelDownloader.h"
 #include "system/SingleInstanceGuard.h"
-#include "diagnostics/GitHubClient.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#endif
-
-static void qtMessageHandler(QtMsgType type, const QMessageLogContext &context, const QString &msg)
-{
-    Q_UNUSED(context);
-    Logger log(AppInfo::ClientAppName);
-    switch (type) {
-    case QtDebugMsg:
-        break;
-    case QtInfoMsg:
-        log.info(msg);
-        break;
-    case QtWarningMsg:
-        log.warn(msg);
-        break;
-    case QtCriticalMsg:
-    case QtFatalMsg:
-        log.critical(msg);
-        break;
-    }
-}
-
-#ifdef _WIN32
 #include <string>
 
 struct WindowFinderContext {
@@ -63,6 +38,26 @@ static BOOL CALLBACK EnumWindowsCallback(HWND hwnd, LPARAM lParam)
     return TRUE;
 }
 #endif
+
+static void qtMessageHandler(QtMsgType type, const QMessageLogContext &context, const QString &msg)
+{
+    Q_UNUSED(context);
+    Logger log(AppInfo::ClientAppName);
+    switch (type) {
+    case QtDebugMsg:
+        break;
+    case QtInfoMsg:
+        log.info(msg);
+        break;
+    case QtWarningMsg:
+        log.warn(msg);
+        break;
+    case QtCriticalMsg:
+    case QtFatalMsg:
+        log.critical(msg);
+        break;
+    }
+}
 
 int main(int argc, char *argv[])
 {
@@ -93,17 +88,6 @@ int main(int argc, char *argv[])
 
     QQuickStyle::setStyle("Basic");
 
-    // Auto-launch background engine if not already running (ensures client connects cleanly on Linux and direct Windows launch)
-    if (!SingleInstanceGuard::isRunning(AppInfo::DaemonMutexName)) {
-        QString appDir = QCoreApplication::applicationDirPath();
-        QString serverPath = appDir + "/" + AppInfo::ServerExecutableName;
-        if (QFile::exists(serverPath)) {
-            QProcess::startDetached(serverPath, {}, appDir);
-        } else {
-            QProcess::startDetached(AppInfo::ServerExecutableName, {}, appDir);
-        }
-    }
-
     QIcon appIcon(":/CarbonEngineClient/logo.png");
     if (appIcon.isNull())
     {
@@ -115,12 +99,12 @@ int main(int argc, char *argv[])
     }
     app.setWindowIcon(appIcon);
 
-    ModelDownloader modelDownloader;
-    GitHubClient gitHubClient;
+    ModelClient modelClient;
+    FeedbackClient feedbackClient;
 
     QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty("backendModelDownloader", &modelDownloader);
-    engine.rootContext()->setContextProperty("backendGitHubClient", &gitHubClient);
+    engine.rootContext()->setContextProperty("backendModelClient", &modelClient);
+    engine.rootContext()->setContextProperty("backendFeedbackClient", &feedbackClient);
     engine.loadFromModule("CarbonEngineClient", "Main");
 
     if (engine.rootObjects().isEmpty())

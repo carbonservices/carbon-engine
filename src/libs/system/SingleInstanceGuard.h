@@ -1,4 +1,5 @@
-#pragma once
+#ifndef SINGLE_INSTANCE_GUARD_H
+#define SINGLE_INSTANCE_GUARD_H
 
 #include <QString>
 
@@ -103,3 +104,4 @@ private:
 #endif
 };
 
+#endif // SINGLE_INSTANCE_GUARD_H

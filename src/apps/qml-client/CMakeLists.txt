@@ -13,7 +13,6 @@ target_link_libraries(carbon-engine-client PRIVATE
     carbon-engine-logging
     carbon-engine-common
     carbon-engine-system
-    carbon-engine-diagnostics
 )
 
 if(WIN32)
@@ -57,6 +56,8 @@ set(QML_FILES
     qml/NotificationBanner.qml
     qml/BugReportModal.qml
     qml/FeedbackModal.qml
+    qml/StyledCheckBox.qml
+    qml/StyledComboBox.qml
     qml/BRSRMetadata.js
 )
 foreach(qml_file IN LISTS QML_FILES)
@@ -80,6 +81,8 @@ qt_add_qml_module(carbon-engine-client
         SystemStatusPoller.h SystemStatusPoller.cpp
         ExtractionClient.h ExtractionClient.cpp
         ExtractionStatusPoller.h ExtractionStatusPoller.cpp
+        ModelClient.h ModelClient.cpp
+        FeedbackClient.h FeedbackClient.cpp
 )
 
 if(WIN32)

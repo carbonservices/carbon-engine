@@ -1,4 +1,6 @@
-#pragma once
+#ifndef VECTOR_INDEX_REGISTRY_H
+#define VECTOR_INDEX_REGISTRY_H
+
 #include <memory>
 #include <unordered_map>
 #include <QMutex>
@@ -22,3 +24,5 @@ private:
     QMutex _mutex;
     std::unordered_map<int, std::shared_ptr<VectorIndex>> _indicesByJobId;
 };
+
+#endif // VECTOR_INDEX_REGISTRY_H

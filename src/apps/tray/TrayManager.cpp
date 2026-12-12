@@ -1,6 +1,5 @@
 #include "TrayManager.h"
 #include "constants/CommonConstants.h"
-#include "model/ModelDownloader.h"
 #include "system/SingleInstanceGuard.h"
 #include "system/WindowsService.h"
 
@@ -8,15 +7,27 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QIcon>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QProcess>
 #include <QStyle>
+#include <QUrl>
 
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
+static QUrl daemonEndpointUrl(const char* route)
+{
+    return QUrl(QStringLiteral("http://127.0.0.1:%1%2").arg(ServerDefaults::DefaultPort).arg(QLatin1String(route)));
+}
+
 TrayManager::TrayManager(QObject* parent)
     : QObject(parent)
+    , m_nam(new QNetworkAccessManager(this))
 {
     m_trayIcon = new QSystemTrayIcon(this);
 
@@ -29,6 +40,11 @@ TrayManager::TrayManager(QObject* parent)
     m_trayIcon->setIcon(icon);
 
     m_trayMenu = new QMenu();
+    connect(m_trayMenu, &QMenu::aboutToShow, this, [this]() {
+        if (isBackendRunning()) {
+            pollModelsStatus();
+        }
+    });
 
     m_openClientAction = m_trayMenu->addAction(QString("Open %1").arg(AppInfo::ClientAppName));
     connect(m_openClientAction, &QAction::triggered, this, &TrayManager::openClient);
@@ -64,12 +80,6 @@ TrayManager::TrayManager(QObject* parent)
     m_pollTimer = new QTimer(this);
     connect(m_pollTimer, &QTimer::timeout, this, &TrayManager::updateStatus);
     m_pollTimer->start(2500);
-
-    m_modelDownloader = new ModelDownloader(this);
-    connect(m_modelDownloader, &ModelDownloader::downloadCompleted, this, &TrayManager::onModelDownloadCompleted);
-    connect(m_modelDownloader, &ModelDownloader::errorChanged, this, &TrayManager::onModelDownloadError);
-    connect(m_modelDownloader, &ModelDownloader::progressChanged, this, &TrayManager::onModelDownloadProgress);
-    connect(m_modelDownloader, &ModelDownloader::modelsReadyChanged, this, &TrayManager::updateStatus);
 
     updateStatus();
     m_trayIcon->show();
@@ -131,19 +141,99 @@ void TrayManager::updateStatus()
     m_stopAction->setEnabled(anyRunning);
     m_restartAction->setEnabled(anyRunning);
 
-    if (m_downloadModelsAction && m_modelDownloader) {
-        if (m_modelDownloader->isDownloading()) {
-            m_downloadModelsAction->setText(QString("Downloading Models (%1% • %2)")
-                                                .arg(m_modelDownloader->progressPercent())
-                                                .arg(m_modelDownloader->downloadSpeed()));
-            m_downloadModelsAction->setEnabled(false);
-        } else if (m_modelDownloader->areModelsPresent()) {
-            m_downloadModelsAction->setText("AI Models: Installed");
-            m_downloadModelsAction->setEnabled(true);
-        } else {
-            m_downloadModelsAction->setText(QString("Download AI Models (%1)...").arg(ModelDownloader::formattedTotalSize()));
-            m_downloadModelsAction->setEnabled(true);
+    if (anyRunning) {
+        if (!m_initialModelsSynced || m_modelsDownloading) {
+            pollModelsStatus();
         }
+    } else {
+        m_initialModelsSynced = false;
+        if (m_downloadModelsAction) {
+            m_downloadModelsAction->setText("Download AI Models (Engine Stopped)");
+            m_downloadModelsAction->setEnabled(false);
+        }
+    }
+}
+
+void TrayManager::pollModelsStatus()
+{
+    if (!m_nam || m_activeModelsPoll) {
+        return;
+    }
+    QNetworkReply* reply = m_nam->get(QNetworkRequest(daemonEndpointUrl(ApiRoutes::Models)));
+    m_activeModelsPoll = reply;
+    connect(reply, &QNetworkReply::finished, this, &TrayManager::onModelsStatusFinished);
+}
+
+void TrayManager::onModelsStatusFinished()
+{
+    auto* reply = qobject_cast<QNetworkReply*>(sender());
+    if (!reply) return;
+    if (m_activeModelsPoll == reply) {
+        m_activeModelsPoll.clear();
+    }
+    reply->deleteLater();
+
+    if (reply->error() != QNetworkReply::NoError) {
+        return;
+    }
+
+    const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
+    if (!doc.isObject()) {
+        return;
+    }
+
+    const QJsonObject obj = doc.object();
+    m_initialModelsSynced = true;
+    const bool wasDownloading = m_modelsDownloading;
+    const bool wasReady = m_modelsReady;
+
+    m_modelsReady = obj.value("models_ready").toBool(false);
+    m_modelsDownloading = obj.value("is_downloading").toBool(false);
+    m_modelsProgressPct = obj.value("progress_percent").toInt(0);
+    m_modelsSpeed = obj.value("download_speed").toString();
+    m_modelsTotalSizeLabel = obj.value("formatted_total_size").toString();
+
+    const bool hasError = obj.value("has_error").toBool(false);
+    const QString errorMsg = obj.value("error_message").toString();
+    if (hasError && !errorMsg.isEmpty() && errorMsg != m_lastModelsError) {
+        m_lastModelsError = errorMsg;
+        m_trayIcon->showMessage(AppInfo::WorkspaceAppName, errorMsg, QSystemTrayIcon::Warning, 6000);
+    } else if (!hasError) {
+        m_lastModelsError.clear();
+    }
+
+    if (wasDownloading && !m_modelsDownloading && !wasReady && m_modelsReady) {
+        m_trayIcon->showMessage(
+            AppInfo::WorkspaceAppName,
+            "AI models downloaded successfully! Offline extraction engine is now active.",
+            QSystemTrayIcon::Information,
+            5000
+        );
+    }
+
+    applyModelsMenuText();
+}
+
+void TrayManager::applyModelsMenuText()
+{
+    if (!m_downloadModelsAction) {
+        return;
+    }
+
+    if (m_modelsDownloading) {
+        m_downloadModelsAction->setText(QString("Downloading Models (%1% • %2)")
+                                            .arg(m_modelsProgressPct)
+                                            .arg(m_modelsSpeed));
+        m_downloadModelsAction->setEnabled(false);
+    } else if (m_modelsReady) {
+        m_downloadModelsAction->setText("AI Models: Installed");
+        m_downloadModelsAction->setEnabled(true);
+    } else if (!m_modelsTotalSizeLabel.isEmpty()) {
+        m_downloadModelsAction->setText(QString("Download AI Models (%1)...").arg(m_modelsTotalSizeLabel));
+        m_downloadModelsAction->setEnabled(true);
+    } else {
+        m_downloadModelsAction->setText("Download AI Models...");
+        m_downloadModelsAction->setEnabled(true);
     }
 }
 
@@ -252,7 +342,6 @@ void TrayManager::onAboutToQuit()
     s_alreadyExiting = true;
 
 #ifdef _WIN32
-    // Send graceful close request to client UI first
     QProcess softKillClient;
     softKillClient.start("taskkill", {"/IM", AppInfo::ClientExecutableName});
     softKillClient.waitForFinished(800);
@@ -290,11 +379,9 @@ void TrayManager::onTrayActivated(QSystemTrayIcon::ActivationReason reason)
 
 void TrayManager::onDownloadModelsTriggered()
 {
-    if (!m_modelDownloader) {
-        return;
-    }
+    ensureBackendStarted();
 
-    if (m_modelDownloader->areModelsPresent()) {
+    if (m_modelsReady) {
         m_trayIcon->showMessage(
             AppInfo::WorkspaceAppName,
             "All required AI models are already downloaded and present in local storage.",
@@ -304,11 +391,16 @@ void TrayManager::onDownloadModelsTriggered()
         return;
     }
 
-    if (!m_modelDownloader->isDownloading()) {
-        m_modelDownloader->startDownload();
+    if (!m_modelsDownloading && m_nam) {
+        QNetworkRequest request(daemonEndpointUrl(ApiRoutes::ModelsDownload));
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        QNetworkReply* reply = m_nam->post(request, QByteArray("{}"));
+        connect(reply, &QNetworkReply::finished, this, &TrayManager::onModelsDownloadFinished);
         m_trayIcon->showMessage(
             AppInfo::WorkspaceAppName,
-            QString("Starting background download of AI models (%1)...").arg(ModelDownloader::formattedTotalSize()),
+            m_modelsTotalSizeLabel.isEmpty()
+                ? QStringLiteral("Starting background download of AI models...")
+                : QStringLiteral("Starting background download of AI models (%1)...").arg(m_modelsTotalSizeLabel),
             QSystemTrayIcon::Information,
             3000
         );
@@ -316,35 +408,10 @@ void TrayManager::onDownloadModelsTriggered()
     openClient();
 }
 
-void TrayManager::onModelDownloadProgress()
+void TrayManager::onModelsDownloadFinished()
 {
-    if (m_downloadModelsAction && m_modelDownloader && m_modelDownloader->isDownloading()) {
-        m_downloadModelsAction->setText(QString("Downloading Models (%1% • %2)")
-                                            .arg(m_modelDownloader->progressPercent())
-                                            .arg(m_modelDownloader->downloadSpeed()));
-    }
-}
-
-void TrayManager::onModelDownloadCompleted()
-{
-    m_trayIcon->showMessage(
-        AppInfo::WorkspaceAppName,
-        "AI models downloaded successfully! Offline extraction engine is now active.",
-        QSystemTrayIcon::Information,
-        5000
-    );
-    updateStatus();
-}
-
-void TrayManager::onModelDownloadError()
-{
-    if (m_modelDownloader && m_modelDownloader->hasError()) {
-        m_trayIcon->showMessage(
-            AppInfo::WorkspaceAppName,
-            m_modelDownloader->errorMessage(),
-            QSystemTrayIcon::Warning,
-            6000
-        );
-        updateStatus();
-    }
+    auto* reply = qobject_cast<QNetworkReply*>(sender());
+    if (!reply) return;
+    reply->deleteLater();
+    pollModelsStatus();
 }

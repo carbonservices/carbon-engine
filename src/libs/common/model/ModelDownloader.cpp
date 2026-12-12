@@ -73,9 +73,7 @@ ModelDownloader::~ModelDownloader()
 
 QString ModelDownloader::getModelsDirectory()
 {
-    QString docDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/Carbon ESG/models";
-    QDir().mkpath(docDir);
-    return docDir;
+    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/Carbon ESG/models";
 }
 
 bool ModelDownloader::isModelPresent(const QString& fileName)
@@ -85,12 +83,15 @@ bool ModelDownloader::isModelPresent(const QString& fileName)
 
 QString ModelDownloader::formattedTotalSize()
 {
-    qint64 total = 0;
-    for (const ModelDownloadItem& item : kStandardModels) {
-        total += item.estimatedBytes;
-    }
-    double gb = static_cast<double>(total) / (1024.0 * 1024.0 * 1024.0);
-    return QString("%1 GB").arg(QString::number(gb, 'f', 2));
+    static const QString cachedSize = []() {
+        qint64 total = 0;
+        for (const ModelDownloadItem& item : kStandardModels) {
+            total += item.estimatedBytes;
+        }
+        const double gb = static_cast<double>(total) / (1024.0 * 1024.0 * 1024.0);
+        return QString("%1 GB").arg(QString::number(gb, 'f', 2));
+    }();
+    return cachedSize;
 }
 
 bool ModelDownloader::areModelsPresent()
@@ -234,6 +235,7 @@ void ModelDownloader::startNextItem()
 
     const ModelDownloadItem& item = _queue[_currentIndex];
     QString targetDir = getModelsDirectory();
+    QDir().mkpath(targetDir);
     _finalFilePath = QDir(targetDir).filePath(item.fileName);
     _partFilePath = _finalFilePath + ".part";
 
@@ -257,7 +259,7 @@ void ModelDownloader::startNextItem()
 
     QNetworkRequest request(QUrl(item.url));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setHeader(QNetworkRequest::UserAgentHeader, "CarbonESG/1.0 (Desktop Client)");
+    request.setHeader(QNetworkRequest::UserAgentHeader, QString("CarbonESG/%1 (Desktop Client)").arg(AppInfo::Version));
 
     _currentReply = _nam->get(request);
 

@@ -1,12 +1,15 @@
-#pragma once
+#ifndef TRAY_MANAGER_H
+#define TRAY_MANAGER_H
 
 #include <QObject>
 #include <QSystemTrayIcon>
 #include <QMenu>
 #include <QAction>
 #include <QTimer>
+#include <QPointer>
 
-class ModelDownloader;
+class QNetworkAccessManager;
+class QNetworkReply;
 
 class TrayManager : public QObject {
     Q_OBJECT
@@ -24,17 +27,18 @@ public slots:
     void exitApplication();
     void onTrayActivated(QSystemTrayIcon::ActivationReason reason);
     void onDownloadModelsTriggered();
-    void onModelDownloadCompleted();
-    void onModelDownloadError();
-    void onModelDownloadProgress();
 
 private slots:
     void onAboutToQuit();
+    void onModelsStatusFinished();
+    void onModelsDownloadFinished();
 
 private:
     bool isBackendRunning() const;
     bool isServiceMode() const;
     void ensureBackendStarted();
+    void pollModelsStatus();
+    void applyModelsMenuText();
 
     QSystemTrayIcon* m_trayIcon{nullptr};
     QMenu* m_trayMenu{nullptr};
@@ -46,5 +50,17 @@ private:
     QAction* m_downloadModelsAction{nullptr};
     QAction* m_exitAction{nullptr};
     QTimer* m_pollTimer{nullptr};
-    ModelDownloader* m_modelDownloader{nullptr};
+
+    QNetworkAccessManager* m_nam{nullptr};
+    QPointer<QNetworkReply> m_activeModelsPoll;
+
+    bool m_initialModelsSynced{false};
+    bool m_modelsReady{false};
+    bool m_modelsDownloading{false};
+    int m_modelsProgressPct{0};
+    QString m_modelsSpeed;
+    QString m_modelsTotalSizeLabel;
+    QString m_lastModelsError;
 };
+
+#endif // TRAY_MANAGER_H

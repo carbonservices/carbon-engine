@@ -1,4 +1,5 @@
-#pragma once
+#ifndef FACT_STORE_H
+#define FACT_STORE_H
 
 #include <QHash>
 #include <QMutex>
@@ -46,3 +47,4 @@ private:
     QHash<int, QHash<QString, QVector<int64_t>>> _anchorsByJob;
 };
 
+#endif // FACT_STORE_H

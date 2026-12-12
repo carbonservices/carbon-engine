@@ -1,9 +1,11 @@
 #include "ServerConfig.h"
 #include "api/HTTPServer.h"
 #include "db/Database.h"
+#include "diagnostics/FeedbackService.h"
 #include "inference/LlamaEngine.h"
 #include "ingestion/DocumentProcessor.h"
 #include "logging/Logger.h"
+#include "model/ModelDownloader.h"
 #include "queue/JobQueue.h"
 #include "report/BRSRSchema.h"
 #include "report/ReportExtractionService.h"
@@ -16,7 +18,6 @@
 #include <QCoreApplication>
 #include <iostream>
 #include <cstring>
-#include <cstdlib>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -69,10 +70,12 @@ int runServerDaemon(int argc, char *argv[])
     BRSRSchemaCatalog schemaCatalog;
     ReportExtractionService extractionService(db, llama, indexRegistry, schemaCatalog, monitor);
     ReportExporter exporter(db, schemaCatalog);
+    ModelDownloader modelDownloader;
+    FeedbackService feedbackService;
 
     QObject::connect(&jobQueue, &JobQueue::jobCompleted, &extractionService, &ReportExtractionService::startAsyncExtraction);
 
-    HttpServer server(db, llama, indexRegistry, monitor, schemaCatalog, extractionService, exporter, jobQueue);
+    HttpServer server(db, llama, indexRegistry, monitor, schemaCatalog, extractionService, exporter, jobQueue, modelDownloader, feedbackService);
     if (!server.listen(kDefaultPort))
     {
         log.critical(QString("Failed to bind HTTP server to port %1.").arg(kDefaultPort));
@@ -171,10 +174,6 @@ int main(int argc, char *argv[])
             isService = true;
             break;
         }
-    }
-
-    if (std::getenv("INVOCATION_ID") != nullptr || std::getenv("JOURNAL_STREAM") != nullptr) {
-        isService = true;
     }
 
     if (!isService) {

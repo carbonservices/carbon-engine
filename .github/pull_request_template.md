@@ -11,7 +11,6 @@
 | [ ] | **Feature** | New functionality or regulatory taxonomy addition |
 | [ ] | **Bug Fix** | Fix for defect, crash, or calculation anomaly |
 | [ ] | **Refactoring** | Code quality or architecture improvement with no behavior change |
-| [ ] | **HATEOAS / API** | REST route, payload, or hypermedia control update |
 | [ ] | **Packaging** | CMake, NSIS installer, or Linux Debian packaging change |
 | [ ] | **Documentation** | Documentation, specification, or diagram update |
 

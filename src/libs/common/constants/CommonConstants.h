@@ -1,4 +1,5 @@
-#pragma once
+#ifndef COMMON_CONSTANTS_H
+#define COMMON_CONSTANTS_H
 
 #include <cstdint>
 #include <QString>
@@ -62,6 +63,19 @@ struct ApiRoutes {
     static constexpr const char* Reports = "/api/reports";
     static constexpr const char* Documents = "/api/documents";
     static constexpr const char* SchemaBrsr = "/api/schema/brsr";
+    static constexpr const char* Models = "/api/models";
+    static constexpr const char* ModelsDownload = "/api/models/download";
+    static constexpr const char* ModelsCancel = "/api/models/cancel";
+    static constexpr const char* ModelsCheck = "/api/models/check";
+    static constexpr const char* Updates = "/api/updates";
+    static constexpr const char* UpdatesCheck = "/api/updates/check";
+    static constexpr const char* UpdatesDismiss = "/api/updates/dismiss";
+    static constexpr const char* DiagnosticsPreview = "/api/diagnostics/preview";
+    static constexpr const char* DiagnosticsBugReport = "/api/diagnostics/bug-report";
+    static constexpr const char* FeedbackStatus = "/api/feedback/status";
+    static constexpr const char* FeedbackSubmit = "/api/feedback";
+    static constexpr const char* FeedbackSnooze = "/api/feedback/snooze";
+    static constexpr const char* FeedbackDismiss = "/api/feedback/dismiss";
 };
 
 struct ServerDefaults {
@@ -73,7 +87,7 @@ struct AppInfo {
 #ifdef CARBON_ENGINE_VERSION
     static constexpr const char* Version = CARBON_ENGINE_VERSION;
 #else
-    static constexpr const char* Version = "1.0.0";
+    static constexpr const char* Version = "1.1.0";
 #endif
 
 #ifdef CARBON_WORKLOAD_TITLE
@@ -122,3 +136,4 @@ struct AppInfo {
     static constexpr const char* LogoFileName = "logo.png";
 };
 
+#endif // COMMON_CONSTANTS_H

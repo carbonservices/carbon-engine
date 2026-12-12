@@ -1,33 +1,23 @@
-#pragma once
+#ifndef DIAGNOSTIC_COLLECTOR_H
+#define DIAGNOSTIC_COLLECTOR_H
 
 #include <QString>
-#include <QJsonObject>
 
 class DiagnosticCollector {
 public:
     static QString collectSystemInfoMarkdown();
     static QString collectModelInfoMarkdown();
-    static QString collectLogsMarkdown(int maxLines = 80);
+    static QString collectLogsMarkdown(int maxLines = 80, bool wrapInDetails = true);
 
-    static QString buildBugReportMarkdown(
-        const QString &description,
-        const QString &stepsToReproduce,
-        const QString &severity,
-        bool includeLogs,
-        bool includeSysInfo
+    static QString buildDiagnosticsPreview(
+        bool includeSysInfo,
+        bool includeModelInfo,
+        bool includeLogs
     );
-
-    static QString buildFeedbackMarkdown(
-        int rating,
-        const QString &category,
-        const QString &comments,
-        bool includeSysInfo
-    );
-
-    static QJsonObject collectDiagnosticsJson(bool includeLogs = true);
 
 private:
     static QString sanitizeLogContent(const QString &raw);
     static QString formatBytes(qint64 bytes);
 };
 
+#endif // DIAGNOSTIC_COLLECTOR_H

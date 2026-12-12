@@ -22,6 +22,7 @@ target_include_directories(carbon-engine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(carbon-engine PRIVATE
     carbon-engine-common
+    carbon-engine-diagnostics
     carbon-engine-offline
     carbon-engine-logging
     carbon-engine-system

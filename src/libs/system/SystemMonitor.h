@@ -1,4 +1,5 @@
-#pragma once
+#ifndef SYSTEM_MONITOR_H
+#define SYSTEM_MONITOR_H
 
 #include "logging/Logger.h"
 
@@ -108,3 +109,5 @@ private:
 
     static constexpr int kSampleIntervalMs = 1000;
 };
+
+#endif // SYSTEM_MONITOR_H

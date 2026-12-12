@@ -295,7 +295,7 @@ Rectangle {
 
             Button {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 26
+                Layout.preferredHeight: 28
                 flat: true
                 hoverEnabled: true
                 background: Rectangle {
@@ -304,21 +304,23 @@ Rectangle {
                     border.width: 1
                     radius: 4
                 }
-                contentItem: RowLayout {
-                    anchors.centerIn: parent
-                    spacing: 5
-                    Text { text: "🐞"; font.pixelSize: 11 }
-                    Label { text: "Report Bug"; font.pixelSize: 10; color: Theme.textMain }
+                contentItem: Label {
+                    text: "Report Issue"
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    color: Theme.textMain
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                 }
                 ToolTip.visible: hovered
-                ToolTip.text: "File a bug report or issue to GitHub"
+                ToolTip.text: "Report an issue"
                 ToolTip.delay: 300
                 onClicked: if (typeof appWindow !== "undefined") appWindow.openBugReportModal()
             }
 
             Button {
-                Layout.preferredWidth: 30
-                Layout.preferredHeight: 26
+                Layout.fillWidth: true
+                Layout.preferredHeight: 28
                 flat: true
                 hoverEnabled: true
                 background: Rectangle {
@@ -327,14 +329,16 @@ Rectangle {
                     border.width: 1
                     radius: 4
                 }
-                contentItem: Text {
-                    text: "⭐"
-                    font.pixelSize: 12
+                contentItem: Label {
+                    text: "Feedback"
+                    font.pixelSize: 11
+                    font.weight: Font.Medium
+                    color: Theme.textMain
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
                 ToolTip.visible: hovered
-                ToolTip.text: "Rate Carbon ESG & Share Feedback"
+                ToolTip.text: "Send feedback"
                 ToolTip.delay: 300
                 onClicked: if (typeof appWindow !== "undefined") appWindow.openFeedbackModal()
             }
@@ -353,12 +357,14 @@ Rectangle {
 
             Text {
                 anchors.centerIn: parent
-                text: "🐞"
+                text: "!"
+                color: Theme.textMain
                 font.pixelSize: 13
+                font.bold: true
             }
 
             ToolTip.visible: collapsedBugMouse.containsMouse
-            ToolTip.text: "Report Bug / Feedback"
+            ToolTip.text: "Report Issue"
             ToolTip.delay: 300
 
             MouseArea {

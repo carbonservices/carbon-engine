@@ -1,4 +1,5 @@
-#pragma once
+#ifndef REPORT_VALIDATOR_H
+#define REPORT_VALIDATOR_H
 #include <QStringList>
 #include <QVector>
 #include "db/Database.h"
@@ -19,3 +20,5 @@ public:
     static QVector<ValidationIssue> validateIssues(const QVector<ReportSection>& sections);
     static QStringList validate(const QVector<ReportSection>& sections);
 };
+
+#endif // REPORT_VALIDATOR_H

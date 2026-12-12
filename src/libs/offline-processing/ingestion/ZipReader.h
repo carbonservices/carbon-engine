@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ZIP_READER_H
+#define ZIP_READER_H
 
 #include <QString>
 #include <QStringList>
@@ -33,3 +34,4 @@ private:
     QStringList m_fileList;
 };
 
+#endif // ZIP_READER_H

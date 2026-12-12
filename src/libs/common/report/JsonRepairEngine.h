@@ -1,4 +1,5 @@
-#pragma once
+#ifndef JSON_REPAIR_ENGINE_H
+#define JSON_REPAIR_ENGINE_H
 #include <string>
 #include <nlohmann/json.hpp>
 
@@ -11,3 +12,4 @@ public:
     static nlohmann::json parseOrRecoverJson(const std::string& raw);
 };
 
+#endif // JSON_REPAIR_ENGINE_H

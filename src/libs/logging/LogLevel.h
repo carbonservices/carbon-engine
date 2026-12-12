@@ -1,4 +1,5 @@
-#pragma once
+#ifndef LOG_LEVEL_H
+#define LOG_LEVEL_H
 
 enum class LogLevel {
     Debug,
@@ -18,3 +19,5 @@ inline const char* toString(LogLevel level) {
     }
     return "UNKNOWN";
 }
+
+#endif // LOG_LEVEL_H

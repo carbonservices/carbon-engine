@@ -28,6 +28,9 @@ QJsonObject Hateoas::rootLinks()
     addLink(links, "jobs", ApiRoutes::Jobs, "GET", "Query status of an ingestion job");
     addLink(links, "reports", ApiRoutes::Reports, "GET", "List generated reports");
     addLink(links, "schema", ApiRoutes::SchemaBrsr, "GET", "BRSR schema and field metadata");
+    addLink(links, "models", ApiRoutes::Models, "GET", "AI model download status and control");
+    addLink(links, "updates", ApiRoutes::Updates, "GET", "Application release update status");
+    addLink(links, "feedback", ApiRoutes::FeedbackStatus, "GET", "Feedback and diagnostics service");
     return links;
 }
 

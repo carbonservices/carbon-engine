@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/carbonservices/carbon-engine/releases/latest"><img src="https://img.shields.io/github/v/release/carbonservices/carbon-engine?label=Release" alt="Latest Release"/></a>
   <a href="https://github.com/carbonservices/carbon-engine"><img src="https://img.shields.io/badge/Language-C%2B%2B20-blue.svg" alt="C++20"/></a>
   <a href="https://www.qt.io/"><img src="https://img.shields.io/badge/GUI-Qt%206.10%20(Quick%20%2F%20QML)-41cd52.svg" alt="Qt 6.10"/></a>
   <a href="https://github.com/ggerganov/llama.cpp"><img src="https://img.shields.io/badge/Inference-llama.cpp%20(CUDA%20%2F%20CPU)-orange.svg" alt="llama.cpp"/></a>
@@ -18,10 +19,26 @@
   <a href="#contributing"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"/></a>
 </p>
 
+## Downloads
+
+Pre-built installers for **Windows** and **Linux** are published on [**GitHub Releases**](https://github.com/carbonservices/carbon-engine/releases/latest) ([all versions](https://github.com/carbonservices/carbon-engine/releases)):
+
+| Platform | Variant | Package | Notes |
+|---|---|---|---|
+| **Windows (x64)** | GPU Accelerated (NVIDIA CUDA) | `CarbonESG-<version>-Windows-x64-CUDA.exe` | Recommended for systems with an NVIDIA GPU (CUDA 12.x) |
+| **Windows (x64)** | Standard CPU (Non-GPU) | `CarbonESG-<version>-Windows-x64-Non-GPU.exe` | Runs on any 64-bit Windows PC with AVX/AVX2/AVX-512 CPU dispatch |
+| **Linux (Ubuntu/Debian x64)** | Standard CPU (Non-GPU) | `CarbonESG-<version>-Linux-x64-Non-GPU.deb` | Install via `sudo dpkg -i CarbonESG-*.deb` |
+
+> See [INSTALLATION.md](INSTALLATION.md) for post-install file paths and system service instructions.
+
+## Demo
+
 <p align="center">
-  <img src="docs/carbon-engine.gif" width="940" alt="Carbon Engine Desktop Client Workspace Demo"/>
+  <a href="https://youtu.be/DcoYDrb0bxg">
+    <img src="https://img.youtube.com/vi/DcoYDrb0bxg/maxresdefault.jpg" width="940" alt="Watch the Carbon Engine Demo on YouTube"/>
+  </a>
   <br/>
-  <em>Carbon Engine Desktop Workspace: Real-time local extraction tracking, statutory gap cataloging, and live GPU/CPU telemetry.</em>
+  <em>Carbon Engine Desktop Workspace Demo — <a href="https://youtu.be/DcoYDrb0bxg">Watch on YouTube</a></em>
 </p>
 
 ## Overview
@@ -34,7 +51,6 @@ Carbon Engine is an on-device, air-gapped analytics platform and desktop client 
 | **Compute Engine** | C++20, llama.cpp (CUDA/AVX2), FAISS | High-throughput local vector indexing & extraction |
 | **Statutory Framework** | SEBI BRSR & BRSR Core taxonomy | Consistent mapping, loop-field arrays, missing metric analysis |
 | **Storage Architecture**| SQLite WAL durability | Strictly located in `<Documents>/Carbon ESG/` |
-| **API Architecture** | RFC 8288 / HAL HATEOAS REST | State-aware dynamic hypermedia controls (`_links`) |
 
 ## Key Capabilities
 
@@ -62,11 +78,6 @@ Detailed diagrams are maintained in `docs/`:
 * [System Architecture](docs/architecture.drawio.svg): Ingestion pipelines, chunking, FAISS vector indexing, and llama.cpp execution.
 * [Database Schema](docs/database_schema.drawio.svg): Relational SQLite tables, cascading foreign keys, and vector BLOBs.
 * [Statutory Extraction Pipeline](docs/extraction_pipeline.drawio.svg): Scoped retrieval, context budgeting, and JSON repair.
-
-## HATEOAS REST API
-
-The engine exposes a state-aware REST API on `http://localhost:8080` incorporating RFC 8288 / HAL-style `_links` controls. Dynamic actions (`self`, `ingest`, `cancel`, `start_extraction`, `sections`, `update_section`, `accept_report`, `export_report`, etc.) are advertised dynamically according to resource lifecycle states.
-* Consult the complete endpoint and relation matrix in [CONTRIBUTING.md#2-api-architecture--hateoas-standards](CONTRIBUTING.md#2-api-architecture--hateoas-standards).
 
 ## System Requirements
 
@@ -153,7 +164,6 @@ We welcome contributions from developers, ML engineers, and sustainability speci
 
 * **Discuss First**: Open an issue before implementing major features or schema changes.
 * **Code Standards**: Follow modern C++20 conventions, strict RAII, and clang-format rules.
-* **HATEOAS**: Maintain state-aware hypermedia links on all API updates.
 * **Security & Conduct**: Review [SECURITY.md](SECURITY.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## License

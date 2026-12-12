@@ -1,4 +1,5 @@
-#pragma once
+#ifndef LOGGER_H
+#define LOGGER_H
 
 #include <QString>
 #include "LogLevel.h"
@@ -23,3 +24,5 @@ private:
 
     QString _moduleName;
 };
+
+#endif // LOGGER_H

@@ -1,4 +1,6 @@
-#pragma once
+#ifndef BRSR_SCHEMA_H
+#define BRSR_SCHEMA_H
+
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -61,3 +63,4 @@ private:
     QVector<FieldGroup> _groups;
 };
 
+#endif // BRSR_SCHEMA_H

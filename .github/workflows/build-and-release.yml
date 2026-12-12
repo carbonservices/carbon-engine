@@ -12,22 +12,63 @@ on:
       - master
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # ─────────────────────────────────────────────────────────────
-  # Windows Build & Packaging Job
+  # Gate Job (Hosted Runner): Ensure tag belongs to master branch
+  # before any job reaches the self-hosted runner.
   # ─────────────────────────────────────────────────────────────
-  build-windows:
-    name: Build & Package Windows (NSIS)
-    runs-on: windows-2022
+  verify-release-tag:
+    name: Verify Release Tag & Branch
+    if: >-
+      github.repository == 'carbonservices/carbon-engine' &&
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    outputs:
+      on_master_branch: ${{ steps.check.outputs.on_master_branch }}
+      release_title: ${{ steps.check.outputs.release_title }}
+      version: ${{ steps.check.outputs.version }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          submodules: recursive
+
+      - name: Verify tagged commit is on master branch
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin master
+          echo "Checking whether ${GITHUB_SHA} is an ancestor of origin/master..."
+          if git merge-base --is-ancestor "${GITHUB_SHA}" "origin/master"; then
+            echo "on_master_branch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Tag ${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on origin/master. Skipping self-hosted GPU build & release."
+            echo "on_master_branch=false" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+          ver="${GITHUB_REF_NAME#v}"
+          ver="${ver#V}"
+          echo "release_title=${ver}" >> "$GITHUB_OUTPUT"
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+  # ─────────────────────────────────────────────────────────────
+  # Windows Non-GPU Build & Packaging Job (GitHub-Hosted Runner)
+  # ─────────────────────────────────────────────────────────────
+  build-windows:
+    name: Build & Package Windows (Non-GPU)
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Setup MSVC developer environment
         uses: ilammy/msvc-dev-cmd@v1
@@ -36,11 +77,9 @@ jobs:
         shell: pwsh
         run: |
           choco install ninja nasm -y --no-progress
-          "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      - name: Install Python dependencies
-        shell: pwsh
-        run: pip install aqtinstall
+          if (Test-Path "C:\Program Files\NASM\nasm.exe") {
+            [System.IO.File]::AppendAllText($env:GITHUB_PATH, "C:\Program Files\NASM`n", [System.Text.UTF8Encoding]::new($false))
+          }
 
       - name: Cache Qt installation on Windows
         uses: actions/cache@v5
@@ -52,10 +91,12 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path "C:\Qt\6.10.0\msvc2022_64\bin\qmake.exe")) {
+            pip install aqtinstall
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             aqt install-qt windows desktop 6.10.0 win64_msvc2022_64 --outputdir "C:\Qt" -m qtwebengine qtpositioning qtwebchannel qthttpserver qtwebsockets
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          echo "CMAKE_PREFIX_PATH=C:\Qt\6.10.0\msvc2022_64" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "C:\Qt\6.10.0\msvc2022_64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          [System.IO.File]::AppendAllText($env:GITHUB_PATH, "C:\Qt\6.10.0\msvc2022_64\bin`n", [System.Text.UTF8Encoding]::new($false))
 
       - name: Determine Dynamic Version
         id: ver
@@ -64,21 +105,23 @@ jobs:
           if [[ "$GITHUB_REF" =~ ^refs/tags/v?([0-9]+\.[0-9]+\.[0-9]+.*) ]]; then
             V="${BASH_REMATCH[1]}"
           else
-            V="1.0.${GITHUB_RUN_NUMBER}"
+            V="1.1.${GITHUB_RUN_NUMBER}"
           fi
-          echo "VERSION=${V}" >> $GITHUB_OUTPUT
-          echo "CARBON_ENGINE_VERSION=${V}" >> $GITHUB_ENV
+          echo "VERSION=${V}" >> "$GITHUB_OUTPUT"
 
       - name: Configure CMake
-        shell: bash
+        shell: pwsh
         run: |
-          cmake -B build -G "Ninja" \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="C:/Qt/6.10.0/msvc2022_64" \
-            -DCARBON_ENGINE_VERSION="${{ steps.ver.outputs.VERSION }}" \
-            -DCARBON_ENGINE_DOWNLOAD_MODELS=OFF \
-            -DGGML_BACKEND_DL=ON \
+          cmake -B build -G "Ninja" `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="C:/Qt/6.10.0/msvc2022_64" `
+            "-DCARBON_ENGINE_VERSION=${{ steps.ver.outputs.VERSION }}" `
+            -DCARBON_ENGINE_DOWNLOAD_MODELS=OFF `
+            -DCARBON_ENABLE_CUDA=OFF `
+            -DGGML_NATIVE=OFF `
+            -DGGML_BACKEND_DL=ON `
             -DGGML_CPU_ALL_VARIANTS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Carbon ESG & Carbon Engine
         run: cmake --build build --config Release --parallel
@@ -93,15 +136,196 @@ jobs:
             exit 1
           }
 
-      - name: Upload Windows Installer Artifact
+      - name: Upload Windows Non-GPU Installer Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: windows-installer
-          path: build/CarbonESG-*-Windows-x64*.exe
+          name: windows-non-gpu-installer
+          path: build/CarbonESG-*-Windows-x64-Non-GPU.exe
+          if-no-files-found: error
           retention-days: 14
 
   # ─────────────────────────────────────────────────────────────
-  # Linux Build & Packaging Job
+  # Windows GPU Accelerated (CUDA) Build (Self-Hosted Runner)
+  # Runs ONLY on master tags in the upstream repository.
+  # Uses preinstalled MSVC, CMake, Ninja, CUDA, and Qt without
+  # modifying host installations.
+  # ─────────────────────────────────────────────────────────────
+  build-windows-gpu:
+    name: Build & Package Windows (GPU Accelerated)
+    needs: [verify-release-tag]
+    if: >-
+      github.repository == 'carbonservices/carbon-engine' &&
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.verify-release-tag.outputs.on_master_branch == 'true'
+    runs-on: [self-hosted, Windows, X64]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Resolve Preinstalled Qt, CUDA, and Ephemeral Missing Build Tools
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          function Append-GitHubFile([string]$Path, [string]$Line) {
+            [System.IO.File]::AppendAllText($Path, "$Line`n", $utf8NoBom)
+          }
+
+          # 1. Locate preinstalled Qt (prefer 6.10.2)
+          $qtDir = 'C:\Qt\6.10.2\msvc2022_64'
+          if (-not (Test-Path "$qtDir\bin\qmake.exe")) {
+            $qtMatch = Get-ChildItem 'C:\Qt\6.10.*\msvc2022_64' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+            if ($qtMatch -and (Test-Path "$($qtMatch.FullName)\bin\qmake.exe")) {
+              $qtDir = $qtMatch.FullName
+            } else {
+              throw 'Qt 6.10 MSVC 2022 64-bit installation not found under C:\Qt.'
+            }
+          }
+          Write-Host "Using preinstalled Qt: $qtDir"
+          Append-GitHubFile $env:GITHUB_ENV "CMAKE_PREFIX_PATH=$($qtDir -replace '\\', '/')"
+          Append-GitHubFile $env:GITHUB_PATH "$qtDir\bin"
+
+          # 2. Verify preinstalled CUDA Toolkit
+          $cudaDir = $env:CUDA_PATH
+          if (-not $cudaDir -or -not (Test-Path "$cudaDir\bin\nvcc.exe")) {
+            $cudaMatch = Get-ChildItem 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+            if ($cudaMatch -and (Test-Path "$($cudaMatch.FullName)\bin\nvcc.exe")) {
+              $cudaDir = $cudaMatch.FullName
+            } else {
+              throw 'CUDA Toolkit 12.x (nvcc.exe) not found on self-hosted runner.'
+            }
+          }
+          Write-Host "Using preinstalled CUDA Toolkit: $cudaDir"
+          Append-GitHubFile $env:GITHUB_ENV "CUDA_TOOLKIT_ROOT_DIR=$($cudaDir -replace '\\', '/')"
+
+          $toolsTemp = Join-Path $env:RUNNER_TEMP 'ci-tools'
+
+          # 3. Locate NASM (or fetch portable archive into RUNNER_TEMP if missing/inaccessible)
+          $nasmCmd = Get-Command nasm.exe -ErrorAction SilentlyContinue
+          $nasmPath = if ($nasmCmd) { $nasmCmd.Source } elseif (Test-Path 'C:\Program Files\NASM\nasm.exe') { 'C:\Program Files\NASM\nasm.exe' } else { $null }
+          if (-not $nasmPath) {
+            $nasmDir = Join-Path $toolsTemp 'nasm'
+            $nasmZip = Join-Path $env:RUNNER_TEMP 'nasm.zip'
+            New-Item -ItemType Directory -Force -Path $nasmDir | Out-Null
+            Write-Host 'NASM not accessible on runner PATH; using ephemeral portable NASM in RUNNER_TEMP...'
+            curl.exe -fsSL --retry 3 --retry-delay 5 'https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip' -o $nasmZip
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to download portable NASM' }
+            tar.exe -xf $nasmZip --strip-components=1 -C $nasmDir
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to extract portable NASM' }
+            Remove-Item -Force $nasmZip
+            $nasmPath = Join-Path $nasmDir 'nasm.exe'
+            Append-GitHubFile $env:GITHUB_PATH $nasmDir
+          } else {
+            Write-Host "Using preinstalled NASM: $nasmPath"
+          }
+          Append-GitHubFile $env:GITHUB_ENV "NASM_BIN=$($nasmPath -replace '\\', '/')"
+
+          # 4. Locate NSIS (or fetch portable archive into RUNNER_TEMP if not installed)
+          $nsisCmd = Get-Command makensis.exe -ErrorAction SilentlyContinue
+          $nsisBinDir = if ($nsisCmd) { Split-Path $nsisCmd.Source -Parent }
+            elseif (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') { 'C:\Program Files (x86)\NSIS' }
+            elseif (Test-Path 'C:\Program Files\NSIS\makensis.exe') { 'C:\Program Files\NSIS' }
+            else { $null }
+          if (-not $nsisBinDir) {
+            $nsisBinDir = Join-Path $toolsTemp 'nsis'
+            $nsisZip = Join-Path $env:RUNNER_TEMP 'nsis.zip'
+            New-Item -ItemType Directory -Force -Path $nsisBinDir | Out-Null
+            Write-Host 'NSIS not found on runner; using ephemeral portable NSIS in RUNNER_TEMP...'
+            curl.exe -fsSL --retry 3 --retry-delay 5 'https://sourceforge.net/projects/nsis/files/NSIS%203/3.11/nsis-3.11.zip/download' -o $nsisZip
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to download portable NSIS' }
+            tar.exe -xf $nsisZip --strip-components=1 -C $nsisBinDir
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to extract portable NSIS' }
+            Remove-Item -Force $nsisZip
+          } else {
+            Write-Host "Using preinstalled NSIS: $nsisBinDir"
+          }
+          Append-GitHubFile $env:GITHUB_PATH $nsisBinDir
+
+      - name: Verify Preinstalled Compiler & CUDA Toolchain
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake --version; if ($LASTEXITCODE -ne 0) { throw 'cmake check failed' }
+          ninja --version; if ($LASTEXITCODE -ne 0) { throw 'ninja check failed' }
+          nvcc --version; if ($LASTEXITCODE -ne 0) { throw 'nvcc check failed' }
+          nasm -v; if ($LASTEXITCODE -ne 0) { throw 'nasm check failed' }
+          makensis /VERSION; if ($LASTEXITCODE -ne 0) { throw 'makensis check failed' }
+
+      - name: Configure CMake (CUDA)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cmakeArgs = @(
+            '-B', 'build',
+            '-G', 'Ninja',
+            '-DCMAKE_BUILD_TYPE=Release',
+            "-DCMAKE_PREFIX_PATH=$($env:CMAKE_PREFIX_PATH)",
+            "-DCUDAToolkit_ROOT=$($env:CUDA_TOOLKIT_ROOT_DIR)",
+            "-DNASM_EXECUTABLE=$($env:NASM_BIN)",
+            "-DCMAKE_ASM_NASM_COMPILER=$($env:NASM_BIN)",
+            "-DCARBON_ENGINE_VERSION=${{ needs.verify-release-tag.outputs.version }}",
+            '-DCARBON_ENGINE_DOWNLOAD_MODELS=OFF',
+            '-DCARBON_ENABLE_CUDA=ON',
+            '-DGGML_NATIVE=OFF',
+            '-DGGML_BACKEND_DL=ON',
+            '-DGGML_CPU_ALL_VARIANTS=ON'
+          )
+          cmake @cmakeArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path 'build/CMakeCache.txt' -Pattern '^CARBON_WORKLOAD_TAG:STRING=CUDA$' -Quiet)) {
+            throw 'Expected CUDA build (CARBON_WORKLOAD_TAG=CUDA) was not enabled in CMakeCache.txt'
+          }
+
+      - name: Build Carbon ESG & Carbon Engine (CUDA)
+        shell: powershell
+        run: |
+          $jobs = [Math]::Max(1, ([int]$env:NUMBER_OF_PROCESSORS) - 1)
+          cmake --build build --config Release --parallel $jobs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package with CPack (NSIS)
+        shell: powershell
+        working-directory: build
+        run: |
+          cpack -C Release -G "NSIS"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "=== NSISOutput.log ==="
+            if (Test-Path "_CPack_Packages/win64/NSIS/NSISOutput.log") {
+              Get-Content "_CPack_Packages/win64/NSIS/NSISOutput.log"
+            }
+            exit 1
+          }
+
+      - name: Upload Windows GPU Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-cuda-installer
+          path: build/CarbonESG-*-Windows-x64-CUDA.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Clean Runner Build Artifacts & Ephemeral Temp Tools
+        if: always()
+        shell: powershell
+        run: |
+          $toolsTemp = Join-Path $env:RUNNER_TEMP 'ci-tools'
+          foreach ($dir in @($toolsTemp, 'build', '__Builds', 'third-party')) {
+            if (Test-Path $dir) {
+              Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
+            }
+          }
+          Get-ChildItem -Path 'tessdata' -Filter '*.traineddata' -ErrorAction SilentlyContinue |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+
+  # ─────────────────────────────────────────────────────────────
+  # Linux Build & Packaging Job (GitHub-Hosted Runner)
   # ─────────────────────────────────────────────────────────────
   build-linux:
     name: Build & Package Linux (DEB)
@@ -111,8 +335,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-          submodules: recursive
+          fetch-depth: 1
 
       - name: Install Linux Build Dependencies
         run: |
@@ -141,18 +364,15 @@ jobs:
           path: /home/runner/work/Qt/6.10.0/gcc_64
           key: ${{ runner.os }}-qt-6.10.0-v1
 
-      - name: Install aqtinstall
-        run: pip install aqtinstall --break-system-packages
-
       - name: Install Qt 6.10.0 on Linux
         run: |
           if [ ! -f "/home/runner/work/Qt/6.10.0/gcc_64/bin/qmake" ]; then
+            pip install aqtinstall --break-system-packages
             aqt install-qt linux desktop 6.10.0 linux_gcc_64 --outputdir /home/runner/work/Qt -m qtwebengine qtpositioning qtwebchannel qthttpserver qtwebsockets
           fi
-          echo "QT_PLUGIN_PATH=/home/runner/work/Qt/6.10.0/gcc_64/plugins" >> $GITHUB_ENV
-          echo "QML2_IMPORT_PATH=/home/runner/work/Qt/6.10.0/gcc_64/qml" >> $GITHUB_ENV
-          echo "CMAKE_PREFIX_PATH=/home/runner/work/Qt/6.10.0/gcc_64" >> $GITHUB_ENV
-          echo "/home/runner/work/Qt/6.10.0/gcc_64/bin" >> $GITHUB_PATH
+          echo "QT_PLUGIN_PATH=/home/runner/work/Qt/6.10.0/gcc_64/plugins" >> "$GITHUB_ENV"
+          echo "QML2_IMPORT_PATH=/home/runner/work/Qt/6.10.0/gcc_64/qml" >> "$GITHUB_ENV"
+          echo "/home/runner/work/Qt/6.10.0/gcc_64/bin" >> "$GITHUB_PATH"
 
       - name: Determine Dynamic Version
         id: ver
@@ -161,10 +381,9 @@ jobs:
           if [[ "$GITHUB_REF" =~ ^refs/tags/v?([0-9]+\.[0-9]+\.[0-9]+.*) ]]; then
             V="${BASH_REMATCH[1]}"
           else
-            V="1.0.${GITHUB_RUN_NUMBER}"
+            V="1.1.${GITHUB_RUN_NUMBER}"
           fi
-          echo "VERSION=${V}" >> $GITHUB_OUTPUT
-          echo "CARBON_ENGINE_VERSION=${V}" >> $GITHUB_ENV
+          echo "VERSION=${V}" >> "$GITHUB_OUTPUT"
 
       - name: Configure CMake
         run: |
@@ -173,6 +392,8 @@ jobs:
             -DCMAKE_PREFIX_PATH="/home/runner/work/Qt/6.10.0/gcc_64" \
             -DCARBON_ENGINE_VERSION="${{ steps.ver.outputs.VERSION }}" \
             -DCARBON_ENGINE_DOWNLOAD_MODELS=OFF \
+            -DCARBON_ENABLE_CUDA=OFF \
+            -DGGML_NATIVE=OFF \
             -DGGML_BACKEND_DL=ON \
             -DGGML_CPU_ALL_VARIANTS=ON
 
@@ -188,23 +409,36 @@ jobs:
         with:
           name: linux-installer
           path: build/CarbonESG-*-Linux-x64*.deb
+          if-no-files-found: error
           retention-days: 14
 
   # ─────────────────────────────────────────────────────────────
-  # Release Publication Job (Triggered on Tags pushed to master)
+  # Release Publication Job (Triggered on master Tags only)
   # ─────────────────────────────────────────────────────────────
   release:
     name: Publish GitHub Release
-    needs: [build-windows, build-linux]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [verify-release-tag, build-windows, build-windows-gpu, build-linux]
+    if: >-
+      github.repository == 'carbonservices/carbon-engine' &&
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.verify-release-tag.outputs.on_master_branch == 'true'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download Windows Artifact
+      - name: Download Windows Non-GPU Artifact
         uses: actions/download-artifact@v4
         with:
-          name: windows-installer
-          path: release-artifacts/windows
+          name: windows-non-gpu-installer
+          path: release-artifacts/windows-non-gpu
+
+      - name: Download Windows GPU Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-cuda-installer
+          path: release-artifacts/windows-cuda
 
       - name: Download Linux Artifact
         uses: actions/download-artifact@v4
@@ -215,11 +449,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "Carbon ESG ${{ github.ref_name }}"
+          name: ${{ needs.verify-release-tag.outputs.release_title }}
           tag_name: ${{ github.ref_name }}
           draft: false
           prerelease: false
           generate_release_notes: true
           files: |
-            release-artifacts/windows/*.exe
+            release-artifacts/windows-non-gpu/*.exe
+            release-artifacts/windows-cuda/*.exe
             release-artifacts/linux/*.deb

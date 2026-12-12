@@ -1,4 +1,5 @@
-#pragma once
+#ifndef LLAMA_ENGINE_H
+#define LLAMA_ENGINE_H
 #include <string>
 #include <vector>
 #include <functional>
@@ -99,3 +100,4 @@ private:
     Logger _log{"LlamaEngine"};
 };
 
+#endif // LLAMA_ENGINE_H

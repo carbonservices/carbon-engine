@@ -24,7 +24,6 @@ Rectangle {
         NotificationBanner {
             id: notificationBanner
             onOpenFeedbackRequested: if (typeof appWindow !== "undefined") appWindow.openFeedbackModal()
-            onOpenBugReportRequested: if (typeof appWindow !== "undefined") appWindow.openBugReportModal()
         }
 
         RowLayout {
@@ -150,11 +149,8 @@ Rectangle {
             fileMode: FileDialog.SaveFile
             defaultSuffix: "html"
             onAccepted: {
-                var path = BrsrMeta.cleanFileUrl(selectedFile.toString())
-                if (reportClient.saveHtmlToFile(path, appWindow.activeReportContent)) {
-                    appWindow.appendStatus("Exported HTML report to: " + path)
-                } else {
-                    appWindow.appendStatus("Failed to export HTML report to: " + path)
+                if (appWindow.currentJobId > 0) {
+                    reportClient.exportReportToFile(appWindow.currentJobId, selectedFile.toString())
                 }
             }
         }
@@ -180,11 +176,11 @@ Rectangle {
         Rectangle {
             id: modelSetupCard
             Layout.fillWidth: true
-            visible: (typeof appWindow !== "undefined" && appWindow.modelDownloader && (!appWindow.modelDownloader.modelsReady || appWindow.modelDownloader.isDownloading || appWindow.modelDownloader.hasError))
+            visible: (typeof appWindow !== "undefined" && appWindow.modelClient && (!appWindow.modelClient.modelsReady || appWindow.modelClient.isDownloading || appWindow.modelClient.hasError))
             implicitHeight: setupCol.implicitHeight + 24
             color: Theme.bgCard
             radius: 6
-            border.color: (appWindow.modelDownloader && appWindow.modelDownloader.hasError) ? Theme.dangerColor : Theme.borderCol
+            border.color: (appWindow.modelClient && appWindow.modelClient.hasError) ? Theme.dangerColor : Theme.borderCol
             border.width: 1
 
             ColumnLayout {
@@ -205,14 +201,14 @@ Rectangle {
                         height: 32
                         radius: 16
                         color: Theme.bgSubtle
-                        border.color: (appWindow.modelDownloader && appWindow.modelDownloader.hasError)
+                        border.color: (appWindow.modelClient && appWindow.modelClient.hasError)
                             ? Theme.dangerColor
-                            : (appWindow.modelDownloader && appWindow.modelDownloader.isDownloading ? Theme.brandAccent : Theme.warningColor)
+                            : (appWindow.modelClient && appWindow.modelClient.isDownloading ? Theme.brandAccent : Theme.warningColor)
                         border.width: 1
 
                         Text {
                             anchors.centerIn: parent
-                            text: (appWindow.modelDownloader && appWindow.modelDownloader.hasError) ? "⚠️" : ((appWindow.modelDownloader && appWindow.modelDownloader.isDownloading) ? "⬇️" : "🤖")
+                            text: (appWindow.modelClient && appWindow.modelClient.hasError) ? "⚠️" : ((appWindow.modelClient && appWindow.modelClient.isDownloading) ? "⬇️" : "🤖")
                             font.pixelSize: 14
                         }
                     }
@@ -226,15 +222,15 @@ Rectangle {
                             color: Theme.textBright
                         }
                         Label {
-                            text: (appWindow.modelDownloader && appWindow.modelDownloader.isDownloading)
-                                ? ("Downloading: " + (appWindow.modelDownloader.currentModelName !== "" ? appWindow.modelDownloader.currentModelName : "AI Models"))
-                                : ((appWindow.modelDownloader && appWindow.modelDownloader.hasError)
+                            text: (appWindow.modelClient && appWindow.modelClient.isDownloading)
+                                ? ("Downloading: " + (appWindow.modelClient.currentModelName !== "" ? appWindow.modelClient.currentModelName : "AI Models"))
+                                : ((appWindow.modelClient && appWindow.modelClient.hasError)
                                     ? "Download interrupted. Please check connection and retry."
                                     : "Required for on-device statutory ESG extraction and private document analysis.")
                             font.pixelSize: 11
-                            color: (appWindow.modelDownloader && appWindow.modelDownloader.hasError)
+                            color: (appWindow.modelClient && appWindow.modelClient.hasError)
                                 ? Theme.dangerColor
-                                : ((appWindow.modelDownloader && appWindow.modelDownloader.isDownloading) ? Theme.brandAccent : Theme.textMuted)
+                                : ((appWindow.modelClient && appWindow.modelClient.isDownloading) ? Theme.brandAccent : Theme.textMuted)
                             elide: Text.ElideRight
                         }
                     }
@@ -246,27 +242,27 @@ Rectangle {
                         radius: 10
                         Layout.preferredHeight: 22
                         Layout.preferredWidth: statusBadgeText.implicitWidth + 14
-                        color: (appWindow.modelDownloader && appWindow.modelDownloader.hasError)
+                        color: (appWindow.modelClient && appWindow.modelClient.hasError)
                             ? Theme.badgeDangerBg
-                            : ((appWindow.modelDownloader && appWindow.modelDownloader.isDownloading) ? Theme.bgSubtle : Theme.badgeWarningBg)
-                        border.color: (appWindow.modelDownloader && appWindow.modelDownloader.hasError)
+                            : ((appWindow.modelClient && appWindow.modelClient.isDownloading) ? Theme.bgSubtle : Theme.badgeWarningBg)
+                        border.color: (appWindow.modelClient && appWindow.modelClient.hasError)
                             ? Theme.badgeDangerBorder
-                            : ((appWindow.modelDownloader && appWindow.modelDownloader.isDownloading) ? Theme.brandAccent : Theme.warningColor)
+                            : ((appWindow.modelClient && appWindow.modelClient.isDownloading) ? Theme.brandAccent : Theme.warningColor)
                         border.width: 1
 
                         Text {
                             id: statusBadgeText
                             anchors.centerIn: parent
-                            text: (appWindow.modelDownloader && appWindow.modelDownloader.hasError)
+                            text: (appWindow.modelClient && appWindow.modelClient.hasError)
                                 ? "Download Error"
-                                : ((appWindow.modelDownloader && appWindow.modelDownloader.isDownloading)
-                                    ? (appWindow.modelDownloader.progressPercent + "% • " + appWindow.modelDownloader.downloadSpeed)
+                                : ((appWindow.modelClient && appWindow.modelClient.isDownloading)
+                                    ? (appWindow.modelClient.progressPercent + "% • " + appWindow.modelClient.downloadSpeed)
                                     : "Download Required")
                             font.pixelSize: 10
                             font.bold: true
-                            color: (appWindow.modelDownloader && appWindow.modelDownloader.hasError)
+                            color: (appWindow.modelClient && appWindow.modelClient.hasError)
                                 ? Theme.badgeDangerText
-                                : ((appWindow.modelDownloader && appWindow.modelDownloader.isDownloading) ? Theme.brandAccent : Theme.warningColor)
+                                : ((appWindow.modelClient && appWindow.modelClient.isDownloading) ? Theme.brandAccent : Theme.warningColor)
                         }
                     }
                 }
@@ -274,7 +270,7 @@ Rectangle {
                 // Informative explanation
                 Label {
                     Layout.fillWidth: true
-                    text: "Required models: Gemma 2 2B Instruct (1.71 GB) and BGE Small Embedding (67 MB). Destination: " + (appWindow.modelDownloader ? appWindow.modelDownloader.targetDirectory : "")
+                    text: "Required models: Gemma 2 2B Instruct (1.71 GB) and BGE Small Embedding (67 MB). Destination: " + (appWindow.modelClient ? appWindow.modelClient.targetDirectory : "")
                     font.pixelSize: 11
                     color: Theme.textMuted
                     wrapMode: Text.WordWrap
@@ -283,7 +279,7 @@ Rectangle {
                 // Error Message Box
                 Rectangle {
                     Layout.fillWidth: true
-                    visible: appWindow.modelDownloader && appWindow.modelDownloader.hasError
+                    visible: appWindow.modelClient && appWindow.modelClient.hasError
                     implicitHeight: errorMsgText.implicitHeight + 16
                     color: Theme.badgeDangerBg
                     border.color: Theme.badgeDangerBorder
@@ -296,7 +292,7 @@ Rectangle {
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.margins: 8
-                        text: (appWindow.modelDownloader && appWindow.modelDownloader.hasError) ? appWindow.modelDownloader.errorMessage : ""
+                        text: (appWindow.modelClient && appWindow.modelClient.hasError) ? appWindow.modelClient.errorMessage : ""
                         color: Theme.badgeDangerText
                         font.pixelSize: 11
                         font.family: "Consolas, monospace"
@@ -307,7 +303,7 @@ Rectangle {
                 // Progress Bar Area (when downloading or progress > 0)
                 ColumnLayout {
                     Layout.fillWidth: true
-                    visible: appWindow.modelDownloader && appWindow.modelDownloader.isDownloading
+                    visible: appWindow.modelClient && appWindow.modelClient.isDownloading
                     spacing: 6
 
                     Rectangle {
@@ -320,7 +316,7 @@ Rectangle {
                             height: parent.height
                             radius: 4
                             color: Theme.brandAccent
-                            width: Math.max(4, parent.width * (Math.min(1.0, Math.max(0.0, appWindow.modelDownloader ? appWindow.modelDownloader.progress : 0.0))))
+                            width: Math.max(4, parent.width * (Math.min(1.0, Math.max(0.0, appWindow.modelClient ? appWindow.modelClient.progress : 0.0))))
 
                             Behavior on width {
                                 NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
@@ -331,13 +327,13 @@ Rectangle {
                     RowLayout {
                         Layout.fillWidth: true
                         Label {
-                            text: appWindow.modelDownloader ? appWindow.modelDownloader.statusText : ""
+                            text: appWindow.modelClient ? appWindow.modelClient.statusText : ""
                             font.pixelSize: 11
                             color: Theme.textMain
                         }
                         Item { Layout.fillWidth: true }
                         Label {
-                            text: (appWindow.modelDownloader ? (appWindow.modelDownloader.progressPercent + "% • ") : "") + (appWindow.modelDownloader ? appWindow.modelDownloader.downloadSpeed : "")
+                            text: (appWindow.modelClient ? (appWindow.modelClient.progressPercent + "% • ") : "") + (appWindow.modelClient ? appWindow.modelClient.downloadSpeed : "")
                             font.pixelSize: 11
                             font.bold: true
                             color: Theme.brandAccent
@@ -351,8 +347,8 @@ Rectangle {
                     spacing: 8
 
                     Button {
-                        text: (appWindow.modelDownloader && appWindow.modelDownloader.hasError) ? "↻ Retry Download" : "⬇ Download AI Models (1.78 GB)"
-                        visible: appWindow.modelDownloader && !appWindow.modelDownloader.isDownloading && !appWindow.modelDownloader.modelsReady
+                        text: (appWindow.modelClient && appWindow.modelClient.hasError) ? "↻ Retry Download" : "⬇ Download AI Models (1.78 GB)"
+                        visible: appWindow.modelClient && !appWindow.modelClient.isDownloading && !appWindow.modelClient.modelsReady
                         Layout.preferredHeight: 30
                         background: Rectangle {
                             color: parent.down ? Theme.brandAccentPressed
@@ -368,17 +364,15 @@ Rectangle {
                             verticalAlignment: Text.AlignVCenter
                         }
                         onClicked: {
-                            if (appWindow.modelDownloader.hasError) {
-                                appWindow.modelDownloader.retryDownload()
-                            } else {
-                                appWindow.modelDownloader.startDownload()
+                            if (appWindow.modelClient) {
+                                appWindow.modelClient.startDownload()
                             }
                         }
                     }
 
                     Button {
                         text: "✕ Cancel Download"
-                        visible: appWindow.modelDownloader && appWindow.modelDownloader.isDownloading
+                        visible: appWindow.modelClient && appWindow.modelClient.isDownloading
                         Layout.preferredHeight: 30
                         background: Rectangle {
                             color: parent.down ? "#991b1b"
@@ -395,14 +389,14 @@ Rectangle {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
-                        onClicked: appWindow.modelDownloader.cancelDownload()
+                        onClicked: appWindow.modelClient.cancelDownload()
                     }
 
                     Item { Layout.fillWidth: true }
 
                     Button {
                         text: "Check Models"
-                        visible: !appWindow.modelDownloader.isDownloading
+                        visible: appWindow.modelClient && !appWindow.modelClient.isDownloading
                         flat: true
                         Layout.preferredHeight: 26
                         background: Rectangle {
@@ -419,11 +413,8 @@ Rectangle {
                             verticalAlignment: Text.AlignVCenter
                         }
                         onClicked: {
-                            var ok = appWindow.modelDownloader.checkModels()
-                            if (ok) {
-                                appWindow.appendStatus("Verified: AI models are installed on disk.")
-                            } else {
-                                appWindow.appendStatus("AI models are not yet downloaded.")
+                            if (appWindow.modelClient) {
+                                appWindow.modelClient.checkModels()
                             }
                         }
                     }

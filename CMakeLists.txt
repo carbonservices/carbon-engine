@@ -6,24 +6,24 @@ if(NOT DEFINED CARBON_ENGINE_VERSION OR CARBON_ENGINE_VERSION STREQUAL "")
     elseif(DEFINED ENV{GITHUB_REF_NAME} AND "$ENV{GITHUB_REF_NAME}" MATCHES "^v?[0-9]")
         string(REGEX REPLACE "^v" "" CARBON_ENGINE_VERSION "$ENV{GITHUB_REF_NAME}")
     else()
+        set(CARBON_ENGINE_VERSION "1.1.0")
         find_package(Git QUIET)
         if(Git_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
             execute_process(
-                COMMAND "${GIT_EXECUTABLE}" describe --tags --always
+                COMMAND "${GIT_EXECUTABLE}" describe --tags --exact-match
                 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
                 OUTPUT_VARIABLE GIT_TAG_VER
                 OUTPUT_STRIP_TRAILING_WHITESPACE
                 ERROR_QUIET
             )
-            if(GIT_TAG_VER MATCHES "^v?([0-9]+\\.[0-9]+(\\.[0-9]+)?)")
-                set(CARBON_ENGINE_VERSION "${CMAKE_MATCH_1}")
+            if(GIT_TAG_VER MATCHES "^v?([0-9]+\\.[0-9]+(\\.[0-9]+)?)$")
+                set(_tag_ver "${CMAKE_MATCH_1}")
+                if(_tag_ver VERSION_GREATER "${CARBON_ENGINE_VERSION}")
+                    set(CARBON_ENGINE_VERSION "${_tag_ver}")
+                endif()
             endif()
         endif()
     endif()
-endif()
-
-if(NOT DEFINED CARBON_ENGINE_VERSION OR CARBON_ENGINE_VERSION STREQUAL "")
-    set(CARBON_ENGINE_VERSION "1.0.0")
 endif()
 
 string(REGEX REPLACE "^v" "" CARBON_ENGINE_VERSION "${CARBON_ENGINE_VERSION}")
@@ -31,7 +31,13 @@ if(CARBON_ENGINE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)$")
     set(CARBON_ENGINE_VERSION "${CARBON_ENGINE_VERSION}.0")
 endif()
 
-project(carbon-engine VERSION ${CARBON_ENGINE_VERSION} LANGUAGES C CXX)
+if(CARBON_ENGINE_VERSION MATCHES "^([0-9]+(\\.[0-9]+){1,3})")
+    set(_carbon_project_version "${CMAKE_MATCH_1}")
+else()
+    set(_carbon_project_version "1.1.0")
+endif()
+
+project(carbon-engine VERSION ${_carbon_project_version} LANGUAGES C CXX)
 add_compile_definitions(CARBON_ENGINE_VERSION="${CARBON_ENGINE_VERSION}")
 add_compile_definitions(CARBON_PROJECT_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 

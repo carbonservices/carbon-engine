@@ -1,4 +1,5 @@
-#pragma once
+#ifndef REPORT_SERVICE_H
+#define REPORT_SERVICE_H
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -26,3 +27,4 @@ private:
     mutable Logger _log{"ReportService"};
 };
 
+#endif // REPORT_SERVICE_H

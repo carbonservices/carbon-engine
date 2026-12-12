@@ -159,7 +159,7 @@ QString DiagnosticCollector::collectModelInfoMarkdown()
     return md;
 }
 
-QString DiagnosticCollector::collectLogsMarkdown(int maxLines)
+QString DiagnosticCollector::collectLogsMarkdown(int maxLines, bool wrapInDetails)
 {
     QString logDir = Logger::logDirectory();
     QDir dir(logDir);
@@ -204,114 +204,44 @@ QString DiagnosticCollector::collectLogsMarkdown(int maxLines)
         return QStringLiteral("*Log files are currently empty.*");
     }
 
-    QString sanitized = sanitizeLogContent(combinedLogs);
+    QString sanitized = sanitizeLogContent(combinedLogs).trimmed();
+    if (!wrapInDetails) {
+        return QStringLiteral("```log\n%1\n```\n").arg(sanitized);
+    }
     QString md;
     md += QStringLiteral("<details>\n<summary>📋 Recent Application Logs (click to expand)</summary>\n\n");
     md += QStringLiteral("```log\n");
-    md += sanitized.trimmed();
+    md += sanitized;
     md += QStringLiteral("\n```\n</details>\n");
     return md;
 }
 
-QString DiagnosticCollector::buildBugReportMarkdown(
-    const QString &description,
-    const QString &stepsToReproduce,
-    const QString &severity,
-    bool includeLogs,
-    bool includeSysInfo)
+QString DiagnosticCollector::buildDiagnosticsPreview(
+    bool includeSysInfo,
+    bool includeModelInfo,
+    bool includeLogs)
 {
-    QString md;
-    md += QStringLiteral("### 🐞 Bug Description\n");
-    md += description.trimmed().isEmpty() ? QStringLiteral("*No description provided.*") : description.trimmed();
-    md += QStringLiteral("\n\n");
-
-    if (!stepsToReproduce.trimmed().isEmpty()) {
-        md += QStringLiteral("### 🔄 Steps to Reproduce\n");
-        md += stepsToReproduce.trimmed();
-        md += QStringLiteral("\n\n");
-    }
-
-    md += QStringLiteral("### ⚠️ Severity\n");
-    md += severity.isEmpty() ? QStringLiteral("Normal") : severity;
-    md += QStringLiteral("\n\n---\n\n");
+    QStringList sections;
 
     if (includeSysInfo) {
-        md += QStringLiteral("<details open>\n<summary>💻 System Information</summary>\n\n");
-        md += collectSystemInfoMarkdown();
-        md += QStringLiteral("\n</details>\n\n");
+        sections << QStringLiteral("### System & Hardware Specifications\n\n") + collectSystemInfoMarkdown().trimmed();
+    }
 
-        md += QStringLiteral("<details open>\n<summary>🤖 AI Model & Runtime Information</summary>\n\n");
-        md += collectModelInfoMarkdown();
-        md += QStringLiteral("\n</details>\n\n");
+    if (includeModelInfo) {
+        sections << QStringLiteral("### AI Model & Runtime Status\n\n") + collectModelInfoMarkdown().trimmed();
     }
 
     if (includeLogs) {
-        md += collectLogsMarkdown(80);
-        md += QStringLiteral("\n");
+        sections << QStringLiteral("### Recent Application Logs\n\n") + collectLogsMarkdown(80, false).trimmed();
     }
 
-    md += QStringLiteral("\n*Report generated automatically by Carbon ESG v%1 at %2*\n")
-              .arg(AppInfo::Version, QDateTime::currentDateTime().toString(Qt::ISODate));
-
-    return md;
-}
-
-QString DiagnosticCollector::buildFeedbackMarkdown(
-    int rating,
-    const QString &category,
-    const QString &comments,
-    bool includeSysInfo)
-{
-    QString md;
-    md += QStringLiteral("### ⭐ Rating\n");
-    QString stars;
-    int clampedRating = qBound(1, rating, 5);
-    for (int i = 0; i < clampedRating; ++i) stars += QStringLiteral("⭐ ");
-    for (int i = clampedRating; i < 5; ++i) stars += QStringLiteral("☆ ");
-    md += QStringLiteral("%1 (%2 / 5 Stars)\n\n").arg(stars).arg(clampedRating);
-
-    md += QStringLiteral("### 🏷️ Category\n");
-    md += category.trimmed().isEmpty() ? QStringLiteral("General Feedback") : category.trimmed();
-    md += QStringLiteral("\n\n");
-
-    md += QStringLiteral("### 💬 User Comments & Suggestions\n");
-    md += comments.trimmed().isEmpty() ? QStringLiteral("*No additional comments provided.*") : comments.trimmed();
-    md += QStringLiteral("\n\n---\n\n");
-
-    if (includeSysInfo) {
-        md += QStringLiteral("<details>\n<summary>💻 Environment Specifications</summary>\n\n");
-        md += collectSystemInfoMarkdown();
-        md += QStringLiteral("\n</details>\n\n");
+    if (sections.isEmpty()) {
+        return QStringLiteral("*No diagnostic sections selected.*");
     }
 
-    md += QStringLiteral("*Submitted via Carbon ESG v%1 on %2*\n")
-              .arg(AppInfo::Version, QDateTime::currentDateTime().toString(Qt::ISODate));
+    sections << QStringLiteral("*Collected by Carbon ESG v%1 at %2*")
+                    .arg(AppInfo::Version, QDateTime::currentDateTime().toString(Qt::ISODate));
 
-    return md;
+    return sections.join(QStringLiteral("\n\n---\n\n")) + QLatin1Char('\n');
 }
 
-QJsonObject DiagnosticCollector::collectDiagnosticsJson(bool includeLogs)
-{
-    QJsonObject root;
-    root["app_name"] = AppInfo::ClientAppName;
-    root["app_version"] = AppInfo::Version;
-    root["workload_title"] = AppInfo::WorkloadTitle;
-    root["workload_tag"] = AppInfo::WorkloadTag;
-    root["os_name"] = QSysInfo::prettyProductName();
-    root["os_arch"] = QSysInfo::currentCpuArchitecture();
-    root["kernel"] = QStringLiteral("%1 %2").arg(QSysInfo::kernelType(), QSysInfo::kernelVersion());
-    root["cpu_cores"] = QThread::idealThreadCount();
-
-    QString modelsDir = ModelDownloader::getModelsDirectory();
-    QJsonObject modelsObj;
-    modelsObj["directory"] = modelsDir;
-    modelsObj["gemma_present"] = QFile::exists(modelsDir + "/" + Models::LocalGemmaFile);
-    modelsObj["bge_present"] = QFile::exists(modelsDir + "/" + Models::LocalBgeEmbeddingFile);
-    root["models"] = modelsObj;
-
-    if (includeLogs) {
-        root["logs"] = collectLogsMarkdown(50);
-    }
-
-    return root;
-}

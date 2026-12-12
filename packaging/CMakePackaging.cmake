@@ -31,6 +31,25 @@ if(WIN32)
         )
     endif()
 
+    if(CARBON_ENABLE_CUDA AND CUDAToolkit_FOUND)
+        file(GLOB _cuda_runtime_dlls
+            "${CUDAToolkit_BIN_DIR}/cudart64_*.dll"
+            "${CUDAToolkit_BIN_DIR}/cublas64_*.dll"
+            "${CUDAToolkit_BIN_DIR}/cublasLt64_*.dll"
+            "${CUDAToolkit_BIN_DIR}/x64/cudart64_*.dll"
+            "${CUDAToolkit_BIN_DIR}/x64/cublas64_*.dll"
+            "${CUDAToolkit_BIN_DIR}/x64/cublasLt64_*.dll"
+        )
+        list(REMOVE_DUPLICATES _cuda_runtime_dlls)
+        if(_cuda_runtime_dlls)
+            install(FILES ${_cuda_runtime_dlls}
+                DESTINATION ${CMAKE_INSTALL_BINDIR}
+            )
+        else()
+            message(FATAL_ERROR "CUDA runtime DLLs (cudart64/cublas64/cublasLt64) not found under ${CUDAToolkit_BIN_DIR}")
+        endif()
+    endif()
+
     # Explicitly install Qt TLS plugins into bin/tls for reliable HTTPS downloads
     # NOTE: Qt TLS plugins end in 'backend.dll' which matches generic '*d.dll' patterns.
     # We explicitly match '*backend.dll' (release) and '*backendd.dll' (debug) to prevent accidental exclusion.
